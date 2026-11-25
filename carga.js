@@ -1517,7 +1517,7 @@ function edVistoBueno(volver, nodoIni) {
 async function edCorregir(tipo, volver) {
   const mem = lsGet('tierra_corr', {});
   const st = { tipo: tipo, desde: mem.desde && difDias(mem.desde, hoy()) < 120 ? mem.desde : addDias(hoy(), -14), hasta: hoy(), q: '' };
-  app().innerHTML = '<div class="vista"><div class="hero"><div class="row">' + volver + '<div><div class="eyebrow">Carga de datos · Abastecimiento</div><h1>Corregir registros</h1><p class="sub">Buscá el viaje o la jornada con error y editala. Cada corrección queda en el historial de cambios.</p></div></div><div id="crSeg"></div></div>' +
+  app().innerHTML = '<div class="vista"><div class="hero"><div class="row">' + volver + '<div><div class="eyebrow">Carga de datos · Abastecimiento</div><h1>Corregir registros</h1><p class="sub">Buscá el viaje o la jornada con error y editala. Cada corrección queda en el historial de cambios.</p></div></div><div class="row"><a class="btn" href="#/maestros/lugares">📍 Unificar lugares</a><a class="btn" href="#/maestros/patentes">🚚 Patentes</a><div id="crSeg"></div></div></div>' +
     '<div class="card"><div class="form"><label class="f">Desde<input type="date" id="crD" value="' + st.desde + '"></label><label class="f">Hasta<input type="date" id="crH" value="' + st.hasta + '" max="' + hoy() + '"></label>' +
     '<label class="f" style="flex:2">Buscar<input id="crQ" placeholder="N° de talonario, chofer, dominio, máquina u operador"></label></div><div id="crRes" class="mt"></div></div><div id="crHist"></div></div>';
   segmento($('#crSeg'), [['viajes', '🚛 Viajes de camiones'], ['cantera', '⛏️ Trabajos en cantera']], st.tipo, k => { st.tipo = k; history.replaceState(null, '', '#/cargar/corregir/' + k); pintar(); }, true);

@@ -1420,3 +1420,24 @@ svg.tri .guia { stroke: #111; stroke-width: 1.2; stroke-dasharray: 3 3; }
 .cr-cmp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 0 12px 12px; }
 .cr-cmp pre { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); font-size: .75rem; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; }
 @media (max-width: 640px) { .cr-cmp { grid-template-columns: minmax(0, 1fr); } }
+button.tb-chip.cap { font: inherit; color: inherit; cursor: pointer; text-align: left; border: 1px dashed var(--accent); }
+button.tb-chip.cap:hover { background: var(--panel-2); }
+.seg.sm button.on { background: var(--panel); box-shadow: var(--shadow); }
+.patente.grupo { background: var(--accent); color: #fff; border-color: var(--accent); }
+.lg-dups { display: flex; flex-direction: column; gap: 8px; }
+.lg-dup { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); }
+.lg-dn { display: flex; flex-wrap: wrap; gap: 6px; }
+.lg-t input, .lg-t select { min-width: 150px; padding: 6px 8px; font-size: .85rem; }
+.lg-t tr.lg-uni td:first-child b { text-decoration: line-through; color: var(--muted); }
+.lg-grupos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.lg-g { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); }
+.inf-sem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.rec-vig { padding: 12px 14px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.rec-barra { display: flex; height: 30px; border-radius: 10px; overflow: hidden; gap: 2px; }
+.rec-barra span { display: flex; align-items: center; justify-content: center; color: #fff; font-size: .78rem; font-weight: 700; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rec-txt { color: var(--accent); }
+.rec-g .cor-g .eyebrow { min-width: 90px; }
+svg.plano .pl-silo { fill: color-mix(in srgb, var(--info) 18%, var(--pl-galpon)); stroke: var(--info); stroke-width: 2.5; stroke-dasharray: 6 4; }
+svg.plano .pl-cono { fill: color-mix(in srgb, var(--info) 35%, transparent); stroke: var(--info); stroke-width: 1; }
+svg.plano .pl-lbl-silo { fill: var(--info); font-size: 15px; letter-spacing: .12em; }
+svg.plano.foto .pl-silo { fill-opacity: .45; }

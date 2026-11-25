@@ -175,6 +175,10 @@ async function render() {
       if (!S.ses || rolN(S.ses.rol) !== 'admin') app().innerHTML = '<div class="vista card empty">' + ICON.alerta + 'Solo administradores.</div>';
       else if (p[1] === 'Datos') { location.hash = '#/datos'; }
       else await vConfig(p[1] || 'Maquinas');
+    } else if (v === 'maestros') {
+      if (!S.ses || !puede('corregir')) app().innerHTML = '<div class="vista card empty">' + ICON.alerta + 'Disponible para el responsable de abastecimiento y administradores.</div>';
+      else if (p[1] === 'patentes') vPatentes();
+      else await vLugares();
     } else if (v === 'datos') {
       if (!S.ses || rolN(S.ses.rol) !== 'admin') app().innerHTML = '<div class="vista card empty">' + ICON.alerta + 'Solo administradores.</div>';
       else await vDatos(p[1] ? decodeURIComponent(p[1]) : '');
@@ -309,7 +313,7 @@ const DEF_CONFIG = {
   TiposViaje: { t: 'Tipos de viaje', c: [['nombre', 'Nombre'], ['activo', 'Activo', 'bool']], orig: 'TIPO VIAJE' },
   Responsables: { t: 'Responsables', c: [['nombre', 'Nombre'], ['activo', 'Activo', 'bool']], orig: 'RESPONSABLE' },
   Usuarios: { t: 'Usuarios', c: [['nombre', 'Usuario'], ['rol', 'Rol', 'sel', ['abastecimiento', 'molienda', 'admin'], ROL_TXT], ['activo', 'Activo', 'bool'], ['pin', 'Nuevo PIN', 'pin']] },
-  Camiones: { t: 'Camiones', c: [['dominio', 'Dominio'], ['paladas', 'Paladas por viaje'], ['observaciones', 'Observaciones'], ['activo', 'Activo', 'bool']] },
+  Camiones: { t: 'Camiones', c: [['dominio', 'Dominio'], ['propiedad', 'Propiedad', 'sel', ['', 'Propio', 'Tercero']], ['proveedor', 'Proveedor'], ['paladas', 'Paladas por viaje'], ['observaciones', 'Observaciones'], ['activo', 'Activo', 'bool']] },
   Correos: { t: 'Correos', grupos: [['Destinatario', 4], ['Al cargar datos', 7], ['Programados', 5], ['Avisos', 1]], c: [['nombre', 'Nombre'], ['email', 'Email'], ['tipo', 'Tipo', 'sel', ['PARA', 'CC', 'CCO']], ['activo', 'Activo', 'bool'], ['rJornada', 'Cantera', 'bool'], ['rViajes', 'Viajes', 'bool'], ['rBalanza', 'Balanza', 'bool'],
     ['rGasoil', 'Gasoil', 'bool'], ['rCalidad', 'Calidad', 'bool'], ['rMolienda', 'Molienda', 'bool'], ['rCubicacion', 'Ajuste de stock', 'bool'], ['rDiario', 'Resumen diario', 'bool'], ['rPlaya', 'Estado de playa', 'bool'], ['rSemanal', 'Semanal', 'bool'], ['rMensual', 'Mensual', 'bool'], ['rChoferes', 'Camioneros', 'bool'], ['rAlertas', 'Advertencias', 'bool']] },
   Informes: { t: 'Informes', c: [['nombre', 'Informe', 'ro'], ['automatico', 'Envío automático', 'bool'], ['pdf', 'Adjuntar PDF', 'bool'], ['descripcion', 'Qué contiene', 'ro']], fijo: true },
@@ -318,15 +322,16 @@ const DEF_CONFIG = {
 
 const GRUPOS_CFG = [
   ['⛏️', 'Cantera', ['Maquinas', 'Operadores', 'CausasParada']],
-  ['🚛', 'Viajes y camiones', ['Choferes', 'Dominios', 'Camiones', 'Lugares', 'TiposViaje', 'Responsables']],
+  ['🚛', 'Viajes y camiones', ['Choferes', 'Dominios', 'Patentes', 'Lugares', 'Unificar', 'TiposViaje', 'Responsables']],
   ['✉️', 'Informes', ['Informes', 'Correos']],
   ['⚙️', 'Sistema', ['Usuarios', 'Parametros', 'Datos']]
 ];
 
 function segConfig(hoja) {
-  const nom = k => k === 'Datos' ? 'Bases de datos' : DEF_CONFIG[k].t;
+  const ESP = { Datos: ['Bases de datos', '#/datos'], Patentes: ['Patentes y proveedores', '#/maestros/patentes'], Unificar: ['Unificar y agrupar lugares', '#/maestros/lugares'] };
+  const nom = k => ESP[k] ? ESP[k][0] : DEF_CONFIG[k].t;
   $('#segCfg').innerHTML = '<nav class="cfg-nav">' + GRUPOS_CFG.map(g => '<div class="cfg-g' + (g[2].indexOf(hoja) >= 0 ? ' on' : '') + '"><span class="cfg-gt">' + g[0] + ' ' + g[1] + '</span><div class="cfg-ps">' +
-    g[2].map(k => '<a class="cfg-p' + (k === hoja ? ' on' : '') + '" href="' + (k === 'Datos' ? '#/datos' : '#/config/' + k) + '">' + esc(nom(k)) + '</a>').join('') + '</div></div>').join('') + '</nav>';
+    g[2].map(k => '<a class="cfg-p' + (k === hoja ? ' on' : '') + '" href="' + (ESP[k] ? ESP[k][1] : '#/config/' + k) + '">' + esc(nom(k)) + '</a>').join('') + '</div></div>').join('') + '</nav>';
 }
 
 async function vConfig(hoja) {
@@ -421,6 +426,19 @@ function pintarCorreosCfg(filas, def, repintar) {
 
 const PERIODO_INF = { semanal: 'semana', choferesSemanal: 'semana', mensual: 'mes', choferesMensual: 'mes' };
 const DIAS_SEM = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
+const DIA_UNO = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+
+function proximoSemanal(f) {
+  const ini = Number(f.inicio) || 1;
+  const dia = Number(f.dia || par('INFORME_SEMANAL_DIA', 1)) || 1;
+  const fin = ((ini + 5) % 7) + 1;
+  const ds = x => { const d = aFecha(x).getDay(); return d === 0 ? 7 : d; };
+  let env = hoy();
+  for (let i = 0; i < 8 && ds(env) !== dia; i++) env = addDias(env, 1);
+  let hasta = addDias(env, -1);
+  for (let i = 0; i < 7 && ds(hasta) !== fin; i++) hasta = addDias(hasta, -1);
+  return 'Próximo envío: ' + DIA_UNO[dia] + ' ' + fCorta(env) + ' con la semana del ' + fCorta(addDias(hasta, -6)) + ' al ' + fCorta(hasta);
+}
 
 function ocultosInf(f) {
   return String(f.ocultos || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -435,7 +453,8 @@ function pintarInformesCfg(filas) {
     '<button class="btn sm" data-prev="' + i + '">' + ICON.correo + 'Vista previa</button></div><div class="row" style="gap:18px;margin-top:8px">' +
     '<label class="chk" title="' + esc(TIPS_CFG.automatico) + '"><span class="switch"><input type="checkbox" data-i="' + i + '" data-c="automatico"' + (f.automatico ? ' checked' : '') + '><span></span></span>Envío automático</label>' +
     '<label class="chk" title="' + esc(TIPS_CFG.pdf) + '"><span class="switch"><input type="checkbox" data-i="' + i + '" data-c="pdf"' + (f.pdf ? ' checked' : '') + '><span></span></span>Adjuntar PDF</label>' +
-    (PERIODO_INF[f.clave] === 'semana' ? '<label class="chk inf-dia">📅 Se envía los <select data-i="' + i + '" data-c="dia">' + DIAS_SEM.map((d, k) => k ? '<option value="' + k + '"' + (Number(f.dia || par('INFORME_SEMANAL_DIA', 1)) === k ? ' selected' : '') + '>' + d + '</option>' : '').join('') + '</select> con los 7 días anteriores</label>' : '') +
+    (PERIODO_INF[f.clave] === 'semana' ? '<div class="inf-sem"><label class="chk inf-dia">🗓️ Semana de <select data-i="' + i + '" data-c="inicio">' + DIAS_SEM.map((d, k) => k ? '<option value="' + k + '"' + ((Number(f.inicio) || 1) === k ? ' selected' : '') + '>' + DIA_UNO[k] + ' a ' + DIA_UNO[((k + 5) % 7) + 1] + '</option>' : '').join('') + '</select></label>' +
+      '<label class="chk inf-dia">📨 Se envía el <select data-i="' + i + '" data-c="dia">' + DIAS_SEM.map((d, k) => k ? '<option value="' + k + '"' + (Number(f.dia || par('INFORME_SEMANAL_DIA', 1)) === k ? ' selected' : '') + '>' + DIA_UNO[k] + '</option>' : '').join('') + '</select> siguiente</label><span class="sub" data-prox="' + i + '">' + proximoSemanal(f) + '</span></div>' : '') +
     (PERIODO_INF[f.clave] === 'mes' ? '<span class="tag t-info inf-dia">📅 Se envía el ' + (num(par('INFORME_MENSUAL_HABIL', 2)) || 2) + '.º día hábil de cada mes (lunes a viernes sin feriados) con el mes anterior completo</span>' : '') + '</div>' +
     '<details class="inf-pers"' + (f._abierto ? ' open' : '') + ' data-det="' + i + '"><summary>✏️ Personalizar contenido' + (nOc || f.titulo || f.intro ? ' <span class="tag t-warn">' + (nOc ? nOc + ' oculto' + (nOc > 1 ? 's' : '') : 'editado') + '</span>' : '') + '</summary>' +
     '<div class="form" style="margin-top:10px"><label class="f">Título del informe y del asunto<input data-i="' + i + '" data-c="titulo" value="' + esc(f.titulo || '') + '" placeholder="' + esc(f.nombre) + '"></label>' +
@@ -455,7 +474,8 @@ function pintarInformesCfg(filas) {
       el.closest('.cor-chip').classList.toggle('on', el.checked);
       return;
     }
-    if (el.dataset.c) filas[i][el.dataset.c] = el.dataset.c === 'dia' ? Number(el.value) : el.type === 'checkbox' ? el.checked : el.value;
+    if (el.dataset.c) filas[i][el.dataset.c] = el.dataset.c === 'dia' || el.dataset.c === 'inicio' ? Number(el.value) : el.type === 'checkbox' ? el.checked : el.value;
+    if (el.dataset.c === 'dia' || el.dataset.c === 'inicio') { const pr = $('[data-prox="' + i + '"]', cards); if (pr) pr.textContent = proximoSemanal(filas[i]); }
   };
   cards.onchange = upd;
   cards.oninput = e => { if (e.target.dataset.c === 'titulo' || e.target.dataset.c === 'intro') upd(e); };

@@ -478,8 +478,60 @@ function barrasNeto(id, L, ent, sal, lEnt, lSal, cEnt, cSal, alClick) {
   }, alClick);
 }
 
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-vori]'); if (!b) return; lsSet('tierra_verOrigen', b.dataset.vori); render(); });
+
+function selTerceros() {
+  if (!((S.resumen && S.resumen.camiones) || []).some(c => c.propiedad === 'Tercero')) return '';
+  const m = modoTerceros();
+  return '<div class="seg sm" title="Camiones de terceros">' + [['agrupar', '🚚 Agrupar terceros'], ['ocultar', 'Ocultar'], ['mostrar', 'Mostrar']].map(o => '<button type="button" data-terc="' + o[0] + '" class="' + (o[0] === m ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>';
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-terc]'); if (!b) return; lsSet('tierra_terceros', b.dataset.terc); render(); });
+
+function cardNetosCamion() {
+  const N = S.resumen && S.resumen.netos;
+  if (!N || !N.camiones || !N.camiones.length) return '';
+  const cams = N.camiones.filter(c => visibleDominio(c.dominio));
+  return '<div class="card"><div class="card-h"><div class="t"><h3>Neto por camión (balanza)</h3><div class="sub">Pesajes del ' + fCorta(N.desde) + ' al ' + fCorta(N.hasta) + ' · normal = media ± ' + nf(N.k, 1) + ' desvíos · se evalúa con ' + N.minN + ' pesajes o más</div></div><button class="btn sm" id="csvNet">' + ICON.descargar + 'CSV</button></div>' +
+    tabla([[c => '<b>' + esc(normDom(c.dominio)) + '</b>' + etiquetaDominio(c.dominio), 'Dominio'], [c => nf(c.n), 'Pesajes', 'n'], [c => '<b>' + nf(c.media, 2) + '</b>', 'Media t', 'n'], [c => '± ' + nf(c.sd, 2), 'Desvío t', 'n'], [c => nf(c.cv, 1) + ' %', 'CV', 'n'],
+      [c => c.evalua ? nf(c.inf, 1) + ' – ' + nf(c.sup, 1) : '<span class="sub">pocos datos</span>', 'Rango normal t'], [c => nf(c.min, 1) + ' / ' + nf(c.max, 1), 'Mín / máx', 'n'], [c => c.fuera ? '<span class="tag t-warn">' + c.fuera + '</span>' : '0', 'Fuera', 'n'], [c => fCorta(c.ult), 'Último']], cams, { max: true }) + '</div>';
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest || !e.target.closest('#csvNet')) return;
+  const N = S.resumen.netos;
+  csv('neto_por_camion', [['dominio', 'Dominio'], [c => proveedorDominio(c.dominio), 'Proveedor'], ['n', 'Pesajes'], ['media', 'Media t'], ['sd', 'Desvío t'], ['cv', 'CV %'], ['inf', 'Inferior t'], ['sup', 'Superior t'], ['min', 'Mín t'], ['max', 'Máx t'], ['fuera', 'Fuera'], ['ult', 'Último']], N.camiones);
+});
+
+function editarCapacidades() {
+  const cp = num(par('CAPACIDAD_PLAYA', '')) || '';
+  const cs = num(par('CAPACIDAD_SILO', '')) || '';
+  const den = calcBalance(addDias(hoy(), -30), hoy()).densidad || 1.48;
+  const bH = calcBalance(addDias(hoy(), -365), hoy());
+  const hist = k => Math.max.apply(null, bH.serie.map(x => x[k] || 0).concat([0]));
+  modal('Capacidad máxima', '<p class="sub">Es el 100 % de las barras de nivel, los gráficos de stock y los informes. Si lo dejás vacío se usa el máximo histórico.</p><div class="form mt">' +
+    '<label class="f">🏔️ Playa de molienda (t)<input id="capP" inputmode="decimal" value="' + cp + '" placeholder="' + nf(hist('stockPlaya')) + '"><small class="sub" id="capPm"></small></label>' +
+    '<label class="f">🏗️ Silo de tierra molida (t)<input id="capS" inputmode="decimal" value="' + cs + '" placeholder="' + nf(hist('stockSilo')) + '"><small class="sub" id="capSm"></small></label></div>' +
+    '<p class="sub">Máximo histórico del último año: playa ' + nf(hist('stockPlaya')) + ' t · silo ' + nf(hist('stockSilo')) + ' t.</p>', [
+    { txt: 'Cancelar' },
+    { txt: 'Guardar', cls: 'pri', fn: async bg => {
+      try {
+        await escribir('guardarCapacidades', { playa: $('#capP', bg).value.trim(), silo: $('#capS', bg).value.trim() }, 'Capacidad máxima');
+        S.cfg = null;
+        await cargarResumen(true);
+        toast('Capacidades guardadas', 'ok');
+        render();
+      } catch (e) {
+        toast(e.message, 'bad');
+        return false;
+      }
+    } }
+  ]);
+  const m3 = (i, o) => { const v = num($(i).value); $(o).textContent = v ? '≈ ' + nf(v / den) + ' m³' : ''; };
+  ['#capP', '#capS'].forEach((i, k) => { const o = k ? '#capSm' : '#capPm'; $(i).oninput = () => m3(i, o); m3(i, o); });
+}
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-cap]')) editarCapacidades(); });
+
 function resumenTablero(b) {
-  const vP = b.ingreso - b.consumo;
+  const vP = b.ingresoPlaya - b.consumo - (b.salida || 0);
   const vS = b.consumo - b.siloOut;
   const tend = (v, txtU, txtD) => v > 0.5 ? ['sube', '▲', txtU] : v < -0.5 ? ['baja', '▼', txtD] : ['', '=', 'sin cambios'];
   const it = (e, t, v, d, cls) => '<div class="tb-it ' + (cls || '') + '"><span class="e">' + e + '</span><small>' + t + '</small><b>' + v + '</b><span class="d">' + d + '</span></div>';
@@ -505,6 +557,8 @@ function resumenTablero(b) {
     '<div class="tb-chip"><span>🚚</span><div><b>' + (b.tickets ? nf(b.ingreso / b.tickets, 1) : '–') + ' t</b><small>por camión (balanza)</small></div></div>' +
     '<div class="tb-chip"><span>🪣</span><div><b>' + nf(b.fMol, 2) + ' t</b><small>por palada ' + (b.calibrado ? '(medido en molienda)' : '(teórico)') + '</small></div></div>' +
     '<div class="tb-chip"><span>⚖️</span><div><b>' + nf(b.densidad, 2) + ' t/m³</b><small>densidad usada</small></div></div>' +
+    (S.ses && puede('ajustes') ? '<button type="button" class="tb-chip cap" data-cap title="Modificar la capacidad máxima"><span>📐</span><div><b>' + nf(b.maxPlaya) + ' / ' + nf(b.maxSilo) + ' t</b><small>capacidad playa / silo ' + (b.capPlaya && b.capSilo ? '' : '(' + (b.capPlaya || b.capSilo ? 'en parte ' : '') + 'máx. histórico)') + ' ✏️</small></div></button>' : '') +
+    (b.salida ? '<div class="tb-chip"><span>♻️</span><div><b>' + nf(b.salida) + ' t</b><small>sacadas de la playa (relleno)</small></div></div>' : '') +
     (b.rechT ? '<div class="tb-chip bad"><span>⛔</span><div><b>' + nf(b.rechT) + ' t</b><small>rechazado por calidad · ' + (b.excluyeRechazos ? 'no suma' : 'suma') + ' a la playa</small></div></div>' : '') +
     '</div></div>';
 }
@@ -536,7 +590,8 @@ function tabViajes(c) {
     const cc = k.ciclos.filter(x => x.v.chofer === n).map(x => x.min).sort((a, b) => a - b);
     return { n: n, viajes: vs.length, dias: new Set(vs.map(v => v.fecha)).size, t: sum(prs, p => p.p.neto), prom: prs.length ? sum(prs, p => p.p.neto) / prs.length : null, ciclo: quant(cc, 0.5), sinT: k.sinTicket.filter(v => v.chofer === n).length };
   }).sort((a, b) => b.viajes - a.viajes);
-  const porOrigen = agrupar(k.viajesTot, v => v.origen || '(sin origen)');
+  const vOri = lsGet('tierra_verOrigen', 'lugar');
+  const porOrigen = agrupar(k.viajesTot, v => (vOri === 'grupo' ? v.grupoOrigen : vOri === 'tipo' ? v.tipoOrigen : v.origen) || v.origen || '(sin origen)');
   const origenes = Object.keys(porOrigen).sort((a, b) => porOrigen[b].length - porOrigen[a].length);
   c.innerHTML = guia([
     ['Cargas completas a camiones en cantera', 'lo que declaran los operadores de pala en la jornada; los viajes internos de cantera se informan aparte.'],
@@ -551,7 +606,7 @@ function tabViajes(c) {
     (!S.ses ? kpi('t por viaje', vn(k.pes.length ? netoT / k.pes.length : null, 1) + '<small>t</small>', 'según balanza') : kpi('Viajes con ticket', pctMatch === null ? '–' : vn(pctMatch) + '<small>%</small>', nf(k.pares.length) + ' cruzados', pctMatch !== null && pctMatch < 90 ? 'bad' : 'ok', 'Porcentaje de viajes a planta que se encontraron en la balanza.')) +
     kpi('Ciclo mediano', vn(cicMed) + '<small>min</small>', 'carga → descarga') +
     '</div>' + caja('chConc', 'Conciliación diaria', 'Cargas completas a camiones en cantera · viajes cargados · tickets de balanza. Tocá un día para el detalle.', 'lg') +
-    '<div class="grid g2">' + caja('chChof', 'Viajes por chofer', 'Período seleccionado') + caja('chOri', 'Viajes por origen', 'Incluye todos los destinos') + '</div>' + detIni('viajes', 'Indicadores por camión, choferes, conciliación por día' + (S.ses ? ' y tickets sin par' : '')) + seccionDominios(R, k) +
+    '<div class="grid g2">' + caja('chChof', 'Viajes por chofer', 'Período seleccionado') + caja('chOri', 'Viajes por origen', 'Incluye todos los destinos', '', '<div class="seg sm">' + [['lugar', 'Lugar'], ['grupo', 'Grupo'], ['tipo', 'Tipo']].map(o => '<button type="button" data-vori="' + o[0] + '" class="' + (o[0] === vOri ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>') + '</div>' + detIni('viajes', 'Indicadores por camión, choferes, conciliación por día' + (S.ses ? ' y tickets sin par' : '')) + seccionDominios(R, k) +
     '<div class="card"><div class="card-h"><div class="t"><h3>Choferes</h3><div class="sub">Viajes a planta, toneladas cruzadas con balanza y ciclo mediano</div></div></div>' +
     tabla([['n', 'Chofer'], ['viajes', 'Viajes', 'n'], ['dias', 'Días', 'n'], [r => nf(r.viajes / (r.dias || 1), 1), 'Viajes/día', 'n'], [r => nf(r.t, 1), 't (con ticket)', 'n'], [r => nf(r.prom, 1), 't/viaje', 'n'], [r => nf(r.ciclo, 0), 'Ciclo min', 'n']].concat(S.ses ? [[r => r.sinT ? '<span class="tag t-warn">' + r.sinT + '</span>' : '<span class="tag t-ok">0</span>', 'Sin ticket']] : []), chof, { max: true }) + '</div>' +
     '<div class="card"><div class="card-h"><div class="t"><h3>Conciliación por día</h3></div><button class="btn sm" id="csvConc">' + ICON.descargar + 'CSV</button></div>' +
@@ -563,8 +618,8 @@ function tabViajes(c) {
     (k.pes.length ? tabla([[r => fCorta(r.fecha), 'Fecha'], ['comprobante', 'Comp.'], ['horaCarga', 'Carga'], ['horaDescarga', 'Desc.'], ['chofer', 'Chofer'], ['dominio', 'Dominio']], k.sinTicket, { max: true, vacio: 'Todos los viajes tienen ticket.' }) : vacio('Sin pesajes importados en el período.')) +
     '</div><div class="card"><div class="card-h"><div class="t"><h3>Tickets sin viaje</h3></div><button class="btn sm" id="csvSV">' + ICON.descargar + 'CSV</button></div>' +
     tabla([[r => fCorta(r.fecha), 'Fecha'], ['hora', 'Hora'], ['ticket', 'Ticket'], ['dominio', 'Dominio'], [r => nf(r.neto, 2), 'Neto t', 'n'], ['producto', 'Producto']], k.sinViaje, { max: true, vacio: 'Todos los tickets tienen viaje.' }) +
-    '</div></div>' + (k.atipicos.length ? '<div class="card"><div class="card-h"><div class="t"><h3>Netos fuera de lo normal</h3><div class="sub">Fuera de 1,5 × rango intercuartil del mismo dominio</div></div></div>' +
-      tabla([[r => fCorta(r.fecha), 'Fecha'], ['hora', 'Hora'], ['ticket', 'Ticket'], ['dominio', 'Dominio'], [r => nf(r.neto, 2), 'Neto t', 'n'], [r => nf(r.mediana, 2), 'Mediana dominio', 'n']], k.atipicos, { max: true }) + '</div>' : '')) + DET_FIN;
+    '</div></div>' + (k.atipicos.length ? '<div class="card"><div class="card-h"><div class="t"><h3>Netos fuera de lo normal</h3><div class="sub">Fuera de la media ± ' + nf(num(par('NETO_K_SIGMA', 2)) || 2, 1) + ' desvíos del mismo camión</div></div></div>' +
+      tabla([[r => fCorta(r.fecha), 'Fecha'], ['hora', 'Hora'], ['ticket', 'Ticket'], ['dominio', 'Dominio'], [r => '<b>' + nf(r.neto, 2) + '</b>', 'Neto t', 'n'], [r => r.media !== null && r.media !== undefined ? nf(r.media, 2) : nf(r.mediana, 2), 'Media t', 'n'], [r => r.sd !== null && r.sd !== undefined ? '± ' + nf(r.sd, 2) : '–', 'Desvío', 'n'], [r => nf(r.inf, 1) + ' – ' + nf(r.sup, 1), 'Rango normal t']], k.atipicos, { max: true }) + '</div>' : '') + cardNetosCamion()) + DET_FIN;
   const L = k.diario.map(d => fCorta(d.fecha));
   grafico('chConc', 'bar', L, [
     { label: 'Declarados en cantera', data: k.diario.map(d => d.unid), backgroundColor: color(1) },
@@ -585,7 +640,8 @@ function statsDominios(R, k) {
   const pd = R.palDom || {};
   const ppc = num(par('PALADAS_POR_CAMION', 7)) || 7;
   const D = {};
-  const d = dom => { const n = normDom(dom) || '(sin dominio)'; return D[n] || (D[n] = { dom: n, viajes: 0, fechas: new Set(), choferes: {}, pares: 0, tPar: 0, tickets: 0, netos: [], ciclos: [], sinT: 0, fuera: 0, atip: 0, manual: 0, sinSalida: 0, cal: 0, rech: 0, conH: 0, conTk: 0 }); };
+  const keyDom = dom => { const n = normDom(dom) || '(sin dominio)'; if (!esTercero(dom)) return n; const m = modoTerceros(); return m === 'ocultar' ? null : m === 'agrupar' ? '🚚 ' + proveedorDominio(dom) : n; };
+  const d = dom => { const n = keyDom(dom); if (n === null) return { fechas: new Set(), choferes: {}, netos: [], ciclos: [], miembros: new Set() }; if (D[n]) { D[n].miembros.add(normDom(dom)); return D[n]; } return (D[n] = { miembros: new Set([normDom(dom)]), grupo: n.indexOf('🚚') === 0,  dom: n, viajes: 0, fechas: new Set(), choferes: {}, pares: 0, tPar: 0, tickets: 0, netos: [], ciclos: [], sinT: 0, fuera: 0, atip: 0, manual: 0, sinSalida: 0, cal: 0, rech: 0, conH: 0, conTk: 0 }); };
   k.viajes.forEach(v => { const x = d(v.dominio); x.viajes++; x.fechas.add(v.fecha); x.choferes[v.chofer] = (x.choferes[v.chofer] || 0) + 1; if (v.horometro !== null && v.horometro !== undefined) x.conH++; if (tkNorm(v.ticketSalida)) x.conTk++; });
   k.pares.forEach(p => { const x = d(p.v.dominio); x.pares++; x.tPar += p.p.neto || 0; });
   k.pes.forEach(p => { const x = d(p.dominio); x.tickets++; if (p.neto > 0) x.netos.push(p.neto); if (p.manual) x.manual++; if (p.sinSalida) x.sinSalida++; });
@@ -598,7 +654,7 @@ function statsDominios(R, k) {
     const x = D[n];
     const a = x.netos.slice().sort((p, q) => p - q);
     const cc = x.ciclos.slice().sort((p, q) => p - q);
-    const pal = pd[n] || null;
+    const pal = x.grupo ? null : pd[n] || null;
     const med = a.length ? quant(a, 0.5) : null;
     const ch = Object.keys(x.choferes).sort((p, q) => x.choferes[q] - x.choferes[p]);
     return Object.assign(x, {
@@ -622,7 +678,7 @@ function seccionDominios(R, k) {
     if (x.manual) al.push(['warn', x.manual + ' manual']);
     if (x.rech) al.push(['bad', x.rech + ' rechazo' + (x.rech > 1 ? 's' : '')]);
     const pctTk = x.pctTk === null ? null : Math.round(x.pctTk);
-    return '<div class="dom-card' + (!S.ses ? '' : al.some(a => a[0] === 'bad') ? ' bad' : al.length ? ' warn' : '') + '"><div class="dom-h"><span class="patente">' + esc(x.dom) + '</span><span class="sub" title="' + esc(x.chofer) + '">' + esc(x.chofer.split(' ')[0] || '—') + (x.nChoferes > 1 ? ' +' + (x.nChoferes - 1) : '') + '</span></div>' +
+    return '<div class="dom-card' + (!S.ses ? '' : al.some(a => a[0] === 'bad') ? ' bad' : al.length ? ' warn' : '') + '"><div class="dom-h"><span class="patente' + (x.grupo ? ' grupo' : '') + '">' + esc(x.dom) + '</span><span class="sub" title="' + esc(x.grupo ? [...x.miembros].join(', ') : x.chofer) + '">' + (x.grupo ? x.miembros.size + ' camión' + (x.miembros.size > 1 ? 'es' : '') + ' de terceros' : esc(x.chofer.split(' ')[0] || '—') + (x.nChoferes > 1 ? ' +' + (x.nChoferes - 1) : '') + etiquetaDominio(x.dom)) + '</span></div>' +
       '<div class="dom-v"><b>' + nf(x.viajes) + '</b><span>viajes · ' + nf(x.dias) + ' días · ' + nf(x.dias ? x.viajes / x.dias : 0, 1) + '/día</span></div>' +
       '<div class="dom-g"><div><small>total t</small><b>' + nf(x.tTot, 0) + '</b></div><div><small>t/viaje</small><b>' + (x.netoMed === null ? '–' : nf(x.netoMed, 1)) + '</b></div>' +
       '<div><small>ciclo</small><b>' + (x.ciclo === null ? '–' : nf(x.ciclo, 0) + "'") + '</b></div><div><small>t/m³</small><b title="t/viaje ÷ (' + x.paladas + ' paladas × m³ de balde)">' + (x.dens === null ? '–' : nf(x.dens, 2)) + '</b></div></div>' +
@@ -630,7 +686,7 @@ function seccionDominios(R, k) {
       '<div class="dom-pie">' + (!S.ses ? '' : (pctTk === null ? '' : '<span class="tag ' + (pctTk >= 95 ? 't-ok' : pctTk >= 80 ? 't-warn' : 't-bad') + '" title="Viajes cruzados con un pesaje, sobre los viajes de días con balanza importada">' + pctTk + ' % con ticket</span>') + al.map(a => '<span class="tag t-' + a[0] + '">' + a[1] + '</span>').join('') +
       (x.viajes && (x.conH || x.conTk) ? '<span class="tag t-mut" title="Remitos con horómetro de pala / ticket de salida">⛏ ' + x.conH + ' · 🎫 ' + x.conTk + '</span>' : '')) + '</div></div>';
   };
-  return '<div class="card"><div class="card-h"><div class="t"><h3>Indicadores por camión</h3><div class="sub">Cada dominio en el período: viajes a planta, toneladas de balanza, carga típica, ciclo, densidad estimada y alertas. Mediana general ' + nf(medG, 1) + ' t/viaje.</div></div><button class="btn sm" id="csvDom">' + ICON.descargar + 'CSV</button></div>' +
+  return '<div class="card"><div class="card-h"><div class="t"><h3>Indicadores por camión</h3><div class="sub">Cada dominio en el período: viajes a planta, toneladas de balanza, carga típica, ciclo, densidad estimada y alertas. Mediana general ' + nf(medG, 1) + ' t/viaje.</div></div><div class="row">' + selTerceros() + '<button class="btn sm" id="csvDom">' + ICON.descargar + 'CSV</button></div></div>' +
     '<div class="dom-grid stagger">' + L.map(tile).join('') + '</div></div>';
 }
 
@@ -875,14 +931,26 @@ function fondoDia(x) {
 }
 
 const CAL_GRUPOS = {
-  ingreso: { t: 'Ingreso', ic: 'camion', subs: [['cantera', 'Trabajo en cantera'], ['viajes', 'Viajes de camiones'], ['pesajes', 'Pesajes']] },
-  playa: { t: 'Stock de playa', ic: 'playa', subs: [] },
-  consumo: { t: 'Consumo', ic: 'molienda', subs: [['playa', 'Consumo de playa'], ['aSilo', 'Molienda → silo'], ['salidaSilo', 'Silo → producción']] },
-  silo: { t: 'Stock de silo', ic: 'silo', subs: [] }
+  ingreso: { t: 'Ingreso', ic: 'camion', subs: [['cantera', '⛏️ Trabajo en cantera'], ['viajes', '🚛 Viajes de camiones'], ['pesajes', '⚖️ Pesajes']] },
+  consumo: { t: 'Consumo', ic: 'molienda', subs: [['molienda', '⚙️ Molienda (playa → silo)'], ['salidaSilo', '🧱 Silo → producción']] },
+  stock: { t: 'Stock', ic: 'playa', subs: [['playa', '🏔️ Playa de molienda'], ['silo', '🏗️ Silo']] }
 };
+
+function coincidenciaDia(x, f) {
+  const v = x ? x.viajes || 0 : 0;
+  const t = x ? x.tickets || 0 : 0;
+  if (!v && !t) return null;
+  const ultP = (S.resumen.ultimo || {}).pesajes || '';
+  if (v && !t) return f > ultP ? { k: 'info', txt: 'balanza sin importar' } : { k: 'bad', txt: v + ' viajes sin pesajes' };
+  if (t && !v) return { k: 'bad', txt: t + ' pesajes sin viajes' };
+  const d = Math.abs(v - t);
+  if (!d) return { k: 'ok', txt: v + ' = ' + t };
+  return { k: d <= 2 || d / Math.max(v, t) <= 0.1 ? 'warn' : 'bad', txt: v + ' viajes · ' + t + ' pesajes' };
+}
 
 function calGrupo() {
   let g = lsGet('tierra_cal_grupo', '');
+  if (g === 'playa' || g === 'silo') { lsSet('tierra_cal_sub_stock', g); g = 'stock'; lsSet('tierra_cal_grupo', g); }
   if (!CAL_GRUPOS[g]) {
     const m = lsGet('tierra_cal_metrica', 'viajes');
     g = m === 'molienda' ? 'consumo' : 'ingreso';
@@ -922,10 +990,10 @@ async function vCalendario(mes, dir) {
   const b = calcBalance(ym + '-01', fin);
   const dens = b.densidad;
   const m3p = b.m3Palada;
-  const esStock = sel.g === 'playa' || sel.g === 'silo';
+  const esStock = sel.g === 'stock';
   const SD = esStock ? stockDiario(fin < hoy() ? fin : hoy()) : null;
-  const campo = sel.g === 'playa' ? 'stockPlaya' : 'stockSilo';
-  const maxS = esStock ? (sel.g === 'playa' ? SD.b.maxPlaya : SD.b.maxSilo) || 1 : 1;
+  const campo = sel.sub === 'playa' ? 'stockPlaya' : 'stockSilo';
+  const maxS = esStock ? (sel.sub === 'playa' ? SD.b.maxPlaya : SD.b.maxSilo) || 1 : 1;
   const stockEn = f => {
     if (!SD || f > hoy()) return null;
     let k = -1;
@@ -948,11 +1016,12 @@ async function vCalendario(mes, dir) {
       if (sel.sub === 'pesajes') return x.ingresoT ? { v: nf(x.ingresoT, 0) + ' t', s: nf(x.tickets) + ' tickets · ≈ ' + nf(x.ingresoT / dens, 0) + ' m³' } : null;
       return x.viajes || x.internos ? { v: nf(x.viajes) + ' viajes', s: x.internos ? nf(x.internos) + ' internos' : '' } : null;
     }
-    if (sel.sub === 'aSilo') return x.molT ? { v: nf(x.molT, 0) + ' t', s: 'bal. dinámica · ' + nf(x.molPalConT) + ' pal.' } : null;
-    if (sel.sub === 'salidaSilo') return x.siloPal ? { v: '≈ ' + nf(siloOut(x), 0) + ' t', s: nf(x.siloPal) + ' pal. del silo' } : null;
-    return x.molPal ? { v: (x.molPal > x.molPalConT ? '≈ ' : '') + nf(molDia(x), 0) + ' t', s: nf(x.molPal) + ' pal. · ≈ ' + nf(molDia(x) / dens, 0) + ' m³' } : null;
+    if (sel.sub === 'salidaSilo') return x.siloPal ? { v: '≈ ' + nf(siloOut(x), 0) + ' t', s: nf(x.siloPal) + ' pal. del silo', n: siloOut(x) } : null;
+    return x.molPal || x.molT ? { v: (x.molPal > x.molPalConT ? '≈ ' : '') + nf(molDia(x), 0) + ' t', s: nf(x.molPal) + ' pal.' + (x.molT ? ' · bal. dinámica' : ' · estimado'), n: molDia(x) } : null;
   };
   let h = '';
+  const maxC = sel.g === 'consumo' ? Math.max.apply(null, Object.keys(D).filter(f => f >= ym + '-01' && f <= fin).map(f => { const c = celda(D[f], f); return c && c.n ? c.n : 0; }).concat([1])) : 1;
+  const ORI_IC = { 'Cantera propia': ['⛏️', 'CANT'], 'Excavación': ['🏗️', 'EXC'], 'Relleno': ['♻️', 'REL'], 'Planta': ['🏭', 'PTA'], 'Otro': ['📍', 'OTRO'] };
   for (let i = 0; i < prim; i++) h += '<div class="c vacio"></div>';
   const vals = [];
   for (let d = 1; d <= dias; d++) {
@@ -962,21 +1031,30 @@ async function vCalendario(mes, dir) {
     let lin = '';
     let tip = fLarga(f);
     let lvl = '';
-    if (x) {
+    const vistaCantera = sel.g === 'ingreso' && sel.sub === 'cantera';
+    const vistaCruce = sel.g === 'ingreso' && sel.sub !== 'cantera';
+    const coin = vistaCruce && S.ses ? coincidenciaDia(x, f) : null;
+    if (x && vistaCruce) {
+      Object.keys(x.oriTipo || {}).forEach(k => { const ic = ORI_IC[k] || ORI_IC.Otro; ev += '<i class="t-mut" title="' + esc(Object.keys(x.oriN || {}).join(', ')) + '">' + ic[0] + '<span> ' + ic[1] + '</span> ' + x.oriTipo[k] + '</i>'; });
+      if (coin && coin.k !== 'ok') ev += '<i class="t-' + coin.k + '">' + (coin.k === 'info' ? '⏳' : '⚠️') + '</i>';
+      tip += ' · ' + nf(x.viajes) + ' viajes a planta · ' + nf(x.tickets) + ' pesajes · ' + nf(x.ingresoT, 0) + ' t' + (coin ? ' · ' + coin.txt : '') + (x.oriN ? ' · Orígenes: ' + Object.keys(x.oriN).map(k => k + ' ' + x.oriN[k]).join(', ') : '');
+    }
+    if (x && vistaCantera) {
       if (x.prod) ev += '<i class="t-ok">⛏️<span> PROD</span></i>';
       Array.from(new Set(x.paradas.map(p => /clim/i.test(p) ? 'CLIMA' : /ausencia|sin operario/i.test(p) ? 'FALTA' : 'PARADA'))).forEach(k => {
         ev += '<i class="' + (k === 'CLIMA' ? 't-info' : k === 'FALTA' ? 't-warn' : 't-bad') + '">' + { CLIMA: '🌧️', FALTA: '👷', PARADA: '🔧' }[k] + '<span> ' + k + '</span></i>';
       });
-      if (x.rechazos) ev += '<i class="t-bad">⛔<span> RECH</span> ' + x.rechazos + '</i>';
       tip += ' · ' + x.viajes + ' viajes · ' + nf(x.ingresoT, 0) + ' t ingresadas · ' + nf((x.palCam || 0) + (x.palAco || 0)) + ' paladas en cantera · ' + nf(x.molPal) + ' paladas a molienda' + (x.paradas.length ? ' · Paradas: ' + x.paradas.join(', ') : '');
     }
     const cv = celda(x, f);
     if (cv) {
       lin = '<div class="mv">' + cv.v + '</div>' + (cv.s ? '<div class="ms ' + (cv.cls || '') + '">' + cv.s + '</div>' : '');
-      if (cv.lvl !== undefined) { lvl = '<span class="lvl ' + sel.g + '" style="--h:' + cv.lvl.toFixed(1) + '%"></span>'; tip += ' · stock ' + cv.v; }
+      if (cv.lvl !== undefined) { lvl = '<span class="lvl ' + sel.sub + '" style="--h:' + cv.lvl.toFixed(1) + '%"></span>'; tip += ' · stock ' + cv.v; }
       vals.push({ f: f, cv: cv });
     }
-    const fondo = esStock ? '' : fondoDia(x);
+    const cvn = cv && cv.n ? cv.n : 0;
+    const fondo = vistaCantera ? fondoDia(x) : vistaCruce ? (coin ? 'color-mix(in srgb, var(' + { ok: '--ok', warn: '--warn', bad: '--bad', info: '--info' }[coin.k] + ') ' + (coin.k === 'ok' ? 26 : 34) + '%, var(--panel))' : '') : sel.g === 'consumo' && cvn ? 'color-mix(in srgb, var(--accent) ' + Math.round(10 + 40 * cvn / maxC) + '%, var(--panel))' : '';
+    if (x && x.rechazos && sel.g === 'ingreso') ev += '<i class="t-bad">⛔<span> RECH</span> ' + x.rechazos + '</i>';
     h += '<a class="c ' + (f === hoy() ? 'hoy ' : '') + (new Date(y, mo, d).getDay() === 0 ? 'domingo ' : '') + (fondo ? 'pintado' : '') + '" href="#/dia/' + f + '" style="--i:' + d + (fondo ? ';--fondo:' + fondo : '') + '" data-tip="' + esc(tip) + '">' + lvl + '<b>' + d + '</b>' + lin + '<div class="ev">' + ev + '</div></a>';
   }
   const R = (S.resumen.diario || []).filter(d => d.fecha >= ym + '-01' && d.fecha <= fin);
@@ -991,29 +1069,33 @@ async function vCalendario(mes, dir) {
     expl = { cantera: 'las paladas cargadas en cantera (a camiones y acopio)', viajes: 'los viajes a planta registrados en los talonarios', pesajes: 'las toneladas pesadas en la balanza de ingreso' }[sel.sub];
   } else if (sel.g === 'consumo') {
     const tc = sum(R, d => molDia(d));
-    const ds = R.filter(d => d.molPal > 0).length;
-    kp = kpi('Consumo de playa', vn(tc) + '<small>t</small>', nf(sum(R, d => d.molPal)) + ' paladas al cajón', sel.sub === 'playa' ? 'kacc' : '') + kpi('Molienda → silo', vn(sum(R, d => d.molT)) + '<small>t</small>', 'balanza dinámica', sel.sub === 'aSilo' ? 'kacc' : '') +
-      kpi('Silo → producción', '≈ ' + vn(sum(R, d => siloOut(d))) + '<small>t</small>', nf(sum(R, d => d.siloPal)) + ' paladas', sel.sub === 'salidaSilo' ? 'kacc' : '') + kpi('Consumo medio', vn(ds ? tc / ds : null) + '<small>t/día</small>', ds + ' días con molienda');
-    expl = { playa: 'la tierra que se sacó de la playa hacia la molienda (paladas al cajón × t/palada)', aSilo: 'lo que informa la balanza dinámica de molienda, que va al silo', salidaSilo: 'las paladas que se sacan del silo para producción' }[sel.sub];
+    const ds = R.filter(d => d.molPal > 0 || d.molT > 0).length;
+    kp = kpi('Molienda (playa → silo)', vn(tc) + '<small>t</small>', nf(sum(R, d => d.molPal)) + ' paladas al cajón · ' + R.filter(d => d.molT > 0).length + ' días con balanza dinámica', sel.sub === 'molienda' ? 'kacc' : '') +
+      kpi('Silo → producción', '≈ ' + vn(sum(R, d => siloOut(d))) + '<small>t</small>', nf(sum(R, d => d.siloPal)) + ' paladas', sel.sub === 'salidaSilo' ? 'kacc' : '') + kpi('Molienda media', vn(ds ? tc / ds : null) + '<small>t/día</small>', ds + ' días con molienda');
+    expl = { molienda: 'la tierra que pasó de la playa a la molienda y de ahí al silo (balanza dinámica; si falta, paladas × t/palada)', salidaSilo: 'las paladas que se sacan del silo para producción' }[sel.sub];
   } else {
     const cl = vals.length ? vals[vals.length - 1] : null;
     const vMes = vals.map(v => stockEn(v.f));
     const mx = vMes.length ? Math.max.apply(null, vMes) : null;
     const mn = vMes.length ? Math.min.apply(null, vMes) : null;
     const f0 = stockEn(addDias(ym + '-01', -1));
-    const dias2 = sel.g === 'playa' ? b.diasPlaya : b.diasSilo;
-    kp = kpi('Stock al ' + (cl ? fCorta(cl.f) : '—'), cl ? vn(stockEn(cl.f)) + '<small>t</small>' : 'sin dato', cl ? '≈ ' + nf(stockEn(cl.f) / dens) + ' m³' : (sel.g === 'playa' ? 'falta stock inicial o ajuste' : 'sin datos de silo'), 'kacc') +
+    const dias2 = sel.sub === 'playa' ? b.diasPlaya : b.diasSilo;
+    kp = kpi('Stock al ' + (cl ? fCorta(cl.f) : '—'), cl ? vn(stockEn(cl.f)) + '<small>t</small>' : 'sin dato', cl ? '≈ ' + nf(stockEn(cl.f) / dens) + ' m³' : (sel.sub === 'playa' ? (S.ses ? 'falta stock inicial o ajuste' : 'sin dato') : 'sin datos de silo'), 'kacc') +
       kpi('Máximo del mes', mx === null ? '–' : vn(mx) + '<small>t</small>', mx === null ? '' : fCorta(vals[vMes.indexOf(mx)].f)) + kpi('Mínimo del mes', mn === null ? '–' : vn(mn) + '<small>t</small>', mn === null ? '' : fCorta(vals[vMes.indexOf(mn)].f)) +
       kpi('Variación del mes', cl && f0 !== null && f0 !== undefined ? (stockEn(cl.f) - f0 >= 0 ? '+' : '') + vn(stockEn(cl.f) - f0) + '<small>t</small>' : '–', dias2 !== null && dias2 !== undefined && fin >= hoy() ? '≈ ' + nf(dias2, 1) + ' días de stock' : 'cierre − día anterior al 1°');
-    expl = sel.g === 'playa' ? 'el stock de tierra en la playa de molienda al final de cada día (balance de ingresos, consumos' + (S.ses ? ' y ajustes' : '') + ')' : 'el stock de tierra molida en el silo al final de cada día';
+    expl = sel.sub === 'playa' ? 'el stock de tierra en la playa de molienda al final de cada día (balance de ingresos, consumos' + (S.ses ? ' y ajustes' : '') + ')' : 'el stock de tierra molida en el silo al final de cada día';
     if (!vals.length) expl += '. No hay stock validado para este mes';
   }
-  const legEv = '<span class="sw" style="--c:var(--ok)"></span>⛏️ PROD producción<span class="sw" style="--c:var(--bad)"></span>🔧 PARADA avería / mantenimiento<span class="sw" style="--c:var(--info)"></span>🌧️ CLIMA<span class="sw" style="--c:var(--warn)"></span>👷 FALTA de operario' + (esStock ? '' : '<span class="sw mezcla"></span>Dos cosas en el día') + '<span>⛔ RECH camiones rechazados</span>';
-  const legSt = esStock ? '<span class="sw lvl-sw ' + sel.g + '"></span>Nivel de stock (relleno desde abajo, 100 % = ' + nf(maxS, 0) + ' t)<span class="sube">▲</span> sube <span class="baja">▼</span> baja respecto del día anterior' : '';
-  app().innerHTML = '<div class="vista"><div class="hero"><div><div class="eyebrow">Calendario</div><h1>' + esc(G.t) + '</h1><p class="sub">El número de cada día muestra ' + expl + '.' + (esStock ? ' El stock es lo que hay al final del día, no un movimiento.' : ' El color de fondo muestra qué pasó en la cantera.') + '</p></div><div class="col" style="gap:8px;align-items:flex-end"><div id="segGru"></div><div id="segSub"></div></div></div>' +
+  const vCant = sel.g === 'ingreso' && sel.sub === 'cantera';
+  const vCruce = sel.g === 'ingreso' && sel.sub !== 'cantera';
+  const legEv = vCant ? '<span class="sw" style="--c:var(--ok)"></span>⛏️ PROD producción<span class="sw" style="--c:var(--bad)"></span>🔧 PARADA avería / mantenimiento<span class="sw" style="--c:var(--info)"></span>🌧️ CLIMA<span class="sw" style="--c:var(--warn)"></span>👷 FALTA de operario<span class="sw mezcla"></span>Dos cosas en el día<span>⛔ RECH camiones rechazados</span>'
+    : vCruce && !S.ses ? '<span>⛏️ CANT cantera propia · 🏗️ EXC excavación (viajes por origen)</span>' : vCruce ? '<span class="sw" style="--c:var(--ok)"></span>viajes a planta = pesajes<span class="sw" style="--c:var(--warn)"></span>diferencia chica<span class="sw" style="--c:var(--bad)"></span>no coinciden<span class="sw" style="--c:var(--info)"></span>balanza sin importar<span>⛏️ CANT cantera propia · 🏗️ EXC excavación (viajes por origen)</span><span>Los viajes internos de cantera no se cuentan</span>'
+    : sel.g === 'consumo' ? '<span class="sw" style="--c:var(--accent)"></span>más intenso = más tierra' : '';
+  const legSt = esStock ? '<span class="sw lvl-sw ' + sel.sub + '"></span>Nivel de stock (relleno desde abajo, 100 % = ' + nf(maxS, 0) + ' t)<span class="sube">▲</span> sube <span class="baja">▼</span> baja respecto del día anterior' : '';
+  app().innerHTML = '<div class="vista"><div class="hero"><div><div class="eyebrow">Calendario</div><h1>' + esc(G.t) + '</h1><p class="sub">El número de cada día muestra ' + expl + '.' + (esStock ? ' El stock es lo que hay al final del día, no un movimiento.' : vCant ? ' El color de fondo muestra qué pasó en la cantera.' : vCruce ? (S.ses ? ' El color muestra si coinciden los viajes a planta con los pesajes de balanza.' : '') : ' El color es más intenso cuanto más tierra se movió.') + '</p></div><div class="col" style="gap:8px;align-items:flex-end"><div id="segGru"></div><div id="segSub"></div></div></div>' +
     '<div class="card"><div class="cal-h"><a class="btn icon" href="#/calendario/' + ant + '" data-dir="der" aria-label="Mes anterior">' + ICON.izq + '</a><h2>' + tit + '</h2><a class="btn icon" href="#/calendario/' + sig + '" data-dir="izq" aria-label="Mes siguiente">' + ICON.der + '</a></div>' +
     '<div class="cal grupo-' + sel.g + ' ' + (dir ? 'anim-' + dir : '') + '">' + ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(d => '<div class="dn">' + d + '</div>').join('') + h + '</div>' +
-    '<div class="leg">' + (legSt || legEv) + '</div>' + (legSt ? '<div class="leg">' + legEv + '</div>' : '') + '</div>' +
+    '<div class="leg">' + (legSt || legEv) + '</div></div>' +
     '<div class="kpis mt stagger">' + kp + '</div></div>';
   segmento($('#segGru'), Object.keys(CAL_GRUPOS).map(k => [k, CAL_GRUPOS[k].t, ICON[CAL_GRUPOS[k].ic].replace('<svg', '<svg width="15" height="15"')]), sel.g, k => { lsSet('tierra_cal_grupo', k); vCalendario(ym); }, true);
   if (G.subs.length) segmento($('#segSub'), G.subs, sel.sub, k => { lsSet('tierra_cal_sub_' + sel.g, k); vCalendario(ym); }, true);

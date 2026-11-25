@@ -249,9 +249,9 @@ async function vAcopios(tab) {
   S.acopios = E;
   const t = ['plano', 'reparto', 'descargas', 'consumos', 'sectores'].indexOf(tab) >= 0 ? tab : 'plano';
   const tabs = [['plano', 'Plano y stock']];
-  if (puede('acopiosConsumo')) tabs.push(['reparto', 'Reparto de la playa']);
-  if (puede('acopios')) tabs.push(['descargas', 'Descargas (balanza)']);
-  if (puede('acopiosConsumo')) tabs.push(['consumos', 'Consumos y traslados']);
+  if (puede('acopios') || puede('acopiosConsumo')) tabs.push(['descargas', 'Ingresos']);
+  if (puede('acopiosConsumo')) tabs.push(['consumos', 'Consumo y salidas']);
+  if (puede('acopiosConsumo')) tabs.push(['reparto', 'Foto inicial']);
   if (puede('acopiosConsumo')) tabs.push(['sectores', 'Dibujar sectores']);
   const dn = E.densidad || 1.4;
   app().innerHTML = '<div class="vista"><div class="hero"><div><div class="eyebrow">Playa de molienda</div><h1>Acopios</h1><p class="sub">Dónde se descarga cada tierra, cuánto queda en cada acopio y de dónde se está moliendo.</p></div><div id="segAc"></div></div>' +
@@ -308,7 +308,7 @@ function tarjetaSector(E, s, dn) {
     if (puede('acopiosConsumo')) bot.push('<button class="btn sm" data-acc="consumo" data-id="' + a.id + '" data-sec="' + s.id + '">Consumo</button><button class="btn sm dan" data-acc="agotar" data-id="' + a.id + '" data-sec="' + s.id + '">Agotado</button>');
   } else if (puede('acopios')) bot.push('<button class="btn sm pri" data-acc="armar" data-sec="' + s.id + '">+ Armar acopio</button>');
   return '<div class="card sector-card" id="sec-' + s.id + '"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><span class="eyebrow">' + esc(s.nombre) + '</span>' +
-    (a ? '<h3 style="margin:2px 0">' + esc(a.nombre) + '</h3><div class="sub">' + (a.tipo === 'Mezcla' ? 'Mezcla: ' + a.componentes.map(x => { const o = E.acopios.find(y => y.id === x.id); return (o ? esc(o.nombre) : '?') + ' ' + nf(x.pct) + ' %'; }).join(' + ') : 'Origen: ' + (origenesDe(a).length > 1 ? origenesDe(a).map(o => esc(o.origen) + ' ' + nf(o.pct, 0) + ' %').join(' + ') + (razonTxt(origenesDe(a)) ? ' (' + razonTxt(origenesDe(a)) + ')' : '') : esc(a.origen))) + '</div><div class="sub">' + calidadTxt(a) + ' ' + chipCalidad(a) + '</div>'
+    (a ? '<h3 style="margin:2px 0">' + esc(a.nombre) + '</h3><div class="sub">' + (a.tipo === 'Mezcla' ? 'Mezcla: ' + a.componentes.map(x => { const o = E.acopios.find(y => y.id === x.id); return (o ? esc(o.nombre) : '?') + ' ' + nf(x.pct) + ' %'; }).join(' + ') : 'Origen: ' + (origenesDe(a).length > 1 ? origenesDe(a).map(o => esc(o.origen) + ' ' + nf(o.pct, 0) + ' %').join(' + ') + (razonTxt(origenesDe(a)) ? ' (' + razonTxt(origenesDe(a)) + ')' : '') : esc(a.origen))) + '</div><div class="sub">' + calidadTxt(a) + ' ' + chipCalidad(a) + '</div>' + (a.tipo !== 'Mezcla' ? '<div class="sub rec-txt">⚙️ ' + esc(recibeTxt(a)) + '</div>' : '')
       : '<h3 style="margin:2px 0">Libre</h3><div class="sub">' + (ult ? 'Último: ' + esc(ult.nombre) + ' (agotado ' + fCorta(ult.agotado) + ')' : 'Sin acopios todavía') + '</div>') +
     '</div>' + (a ? '<span class="tag" style="background:' + COLOR_ESTADO_ACOPIO[a.estado] + '22;color:' + COLOR_ESTADO_ACOPIO[a.estado] + '">' + esc(a.estado) + '</span>' : '') + '</div>' +
     (a ? '<div class="ac-stock"><div><b>' + nf(a.stock) + ' t</b><small> ≈ ' + nf(a.stock / dn) + ' m³ · ≈ ' + nf(a.stock / E.fMol) + ' paladas</small></div><div class="barra"><span style="width:' + pct + '%"></span></div>' +
@@ -415,6 +415,29 @@ function razonTxt(l) {
   return r.every(x => Math.abs(x - Math.round(x)) < 0.08) ? r.map(x => Math.round(x)).join(' : ') : '';
 }
 
+function recibeDe(a) {
+  return String((a && a.recibe) || '').split(';').filter(Boolean);
+}
+
+function recibeTxt(a) {
+  const r = recibeDe(a);
+  const cal = a.recibeCalidad === 'mala' ? '⛔ mala calidad' : a.recibeCalidad === 'buena' ? 'solo buena' : '';
+  if (a.auto === false || String(a.auto).toUpperCase() === 'FALSE') return 'Asignación manual';
+  const txt = r.length ? r.map(x => ({ L: '📍 ', G: '🗂️ ', T: '🏷️ ' }[x[0]] || '') + x.slice(2)).join(' · ') : 'sus orígenes';
+  return 'Recibe: ' + txt + (cal ? ' · ' + cal : '');
+}
+
+function recibeChips(E, a) {
+  const r = recibeDe(a);
+  const li = E.lugaresInfo || { grupos: [], tipos: [] };
+  const chip = (k, n) => '<label class="cor-chip' + (r.indexOf(k + ':' + n) >= 0 ? ' on' : '') + '"><input type="checkbox" value="' + esc(k + ':' + n) + '"' + (r.indexOf(k + ':' + n) >= 0 ? ' checked' : '') + '>' + esc(n) + '</label>';
+  const lug = nombres('Lugares').filter(n => !esPlanta(n));
+  return '<div class="cor-g"><span class="eyebrow">📍 Lugares</span><div class="cor-chips">' + lug.map(n => chip('L', n)).join('') + '</div></div>' +
+    (li.grupos.length ? '<div class="cor-g"><span class="eyebrow">🗂️ Grupos</span><div class="cor-chips">' + li.grupos.map(n => chip('G', n)).join('') + '</div></div>' : '') +
+    '<div class="cor-g"><span class="eyebrow">🏷️ Tipos</span><div class="cor-chips">' + li.tipos.map(n => chip('T', n)).join('') + '</div></div>' +
+    (li.grupos.length ? '' : '<div class="sub">Para recibir por grupo de excavaciones, armá los grupos en <a href="#/maestros/lugares">Unificar y agrupar lugares</a>.</div>');
+}
+
 function formAcopio(E, sid, a) {
   const s = E.sectores.find(x => x.id === sid);
   const v = k => a && a[k] !== null && a[k] !== undefined ? a[k] : '';
@@ -436,7 +459,11 @@ function formAcopio(E, sid, a) {
     (mezcla ? '<section><h4>🔀 Mezcla de acopios</h4><div class="sub">' + esc(a.componentes.map(x => { const o = E.acopios.find(y => y.id === x.id); return (o ? o.nombre : '?') + ' ' + x.pct + ' %'; }).join(' + ')) + '</div></section>' :
       '<section><h4>🚛 Origen de la tierra</h4><div class="sub">Si se armó con tierra de varios lugares, agregá cada uno con su proporción en paladas (2 a 1, 3 a 1) o en %.</div>' +
       '<div class="row" style="gap:6px;margin:8px 0"><span class="unid-tog" id="fModo"><button type="button" data-m="partes">Partes</button><button type="button" data-m="pct">%</button></span><button type="button" class="btn sm" data-pre="1,1">50 / 50</button><button type="button" class="btn sm" data-pre="2,1">2 a 1</button><button type="button" class="btn sm" data-pre="3,1">3 a 1</button></div>' +
-      '<div id="fOris"></div><button type="button" class="btn sm mt" id="fOriAdd">+ Otro origen</button><div id="fOriRes" class="ori-barra mt"></div></section>') +
+      '<div id="fOris"></div><button type="button" class="btn sm mt" id="fOriAdd">+ Otro origen</button><div id="fOriRes" class="ori-barra mt"></div></section>' +
+      '<section><h4>⚙️ Recibe camiones automáticamente</h4><label class="chk"><span class="switch"><input type="checkbox" id="fAuto"' + (a && (a.auto === false || String(a.auto).toUpperCase() === 'FALSE') ? '' : ' checked') + '><span></span></span>Cargar directo a este acopio los camiones de la balanza que coincidan</label>' +
+      '<div class="sub">Si no marcás nada, recibe los camiones de los orígenes de arriba. El origen sale del viaje del talonario cruzado con cada pesaje. El responsable de molienda puede reasignar después.</div>' +
+      '<div class="rec-g mt">' + recibeChips(E, a) + '</div>' +
+      '<div class="form mt"><label class="f">Recibe camiones desde<input type="date" id="fRD" value="' + esc((a && a.recibeDesde) || hoy()) + '" max="' + hoy() + '"></label>' + '<label class="f">Calidad que recibe<select id="fRC">' + [['', 'Cualquier calidad'], ['buena', 'Solo buena (no rechazada ni observada)'], ['mala', '⛔ Mala calidad (rechazada u observada): para relleno']].map(o => '<option value="' + o[0] + '"' + (a && a.recibeCalidad === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div><p class="sub">Para cargar camiones de días anteriores (por ejemplo desde el último ajuste), elegí una fecha anterior.</p></section>') +
     '<section><h4>🔍 Calidad: qué tiene la tierra</h4><div class="cont">' + CONTAMINANTES_ACOPIO.map(k => '<div class="cont-it' + (cont[k] ? ' on' : '') + '" data-c="' + esc(k) + '"><label class="chk"><input type="checkbox"' + (cont[k] ? ' checked' : '') + '> ' + esc(k) + '</label><span class="niv">' + NIVELES_CONT.map(n => '<button type="button" data-n="' + n + '" class="' + (cont[k] === n ? 'on' : '') + '">' + n + '</button>').join('') + '</span></div>').join('') + '</div></section>' +
     '<section><h4>🔺 Textura: arcilla, limo y arena</h4><div class="tex"><div id="fTri"></div><div class="tex-in"><div class="sub">Tocá el triángulo o cargá dos valores: el tercero se completa para sumar 100 %.</div><div class="tex-3">' +
       '<label class="f">% arcilla<input id="fArc" type="number" min="0" max="100" step="1" value="' + esc(v('arcilla')) + '"></label>' +
@@ -448,7 +475,9 @@ function formAcopio(E, sid, a) {
       txt: 'Guardar', cls: 'pri', fn: async mm => {
         const med = num($('#fMed', mm).value);
         const lista = mezcla ? [] : pcts();
-        if (!mezcla && !lista.length) { toast('Indicá al menos un origen', 'warn'); return false; }
+        const rec = mezcla ? [] : $$('.rec-g input:checked', mm).map(x => x.value);
+        const rcal = mezcla ? '' : $('#fRC', mm).value;
+        if (!mezcla && !lista.length && !rec.length && rcal !== 'mala') { toast('Indicá al menos un origen o qué camiones recibe', 'warn'); return false; }
         if (!mezcla && new Set(lista.map(x => x.origen)).size !== lista.length) { toast('Hay orígenes repetidos', 'warn'); return false; }
         const ar = $('#fArc', mm).value;
         const li = $('#fLim', mm).value;
@@ -461,7 +490,8 @@ function formAcopio(E, sid, a) {
           id: a ? a.id : '', sector: sid, nombre: $('#fNom', mm).value, tipo: a ? a.tipo : 'Simple', origenes: lista, origen: mezcla ? 'Mezcla' : lista.map(x => x.origen).join(' + '),
           calidad: hayTx ? texturaUSDA(ar, li, an) : '', humedad: $('#fHum', mm).value, contaminantes: cs.join(';'), piedrasNivel: '',
           arcilla: ar, limo: li, arena: an, tMedida: med === null ? '' : Math.round(unidad === 'm3' ? med * (E.densidad || 1.4) : med),
-          observaciones: $('#fObs', mm).value, estado: $('#fEst', mm) ? $('#fEst', mm).value : '', componentes: a ? a.componentes : []
+          observaciones: $('#fObs', mm).value, estado: $('#fEst', mm) ? $('#fEst', mm).value : '', componentes: a ? a.componentes : [],
+          recibe: rec, recibeCalidad: rcal, auto: mezcla ? false : $('#fAuto', mm).checked, recibeDesde: mezcla ? '' : $('#fRD', mm).value
         };
         try { await escribir('guardarAcopio', d, 'Acopio ' + d.nombre); toast('Acopio guardado', 'ok'); vAcopios('plano'); return true; } catch (e) { toast(e.message, 'bad', 7000); return false; }
       }
@@ -499,6 +529,7 @@ function formAcopio(E, sid, a) {
     $('#fOris', m).addEventListener('change', e => { const el = e.target; if (el.dataset.k) { oris[Number(el.dataset.i)][el.dataset.k] = el.dataset.k === 'parte' ? Number(el.value) : el.value; pintarOris(); } });
     $('#fOris', m).addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (b) { oris.splice(Number(b.dataset.x), 1); pintarOris(); } });
   }
+  $$('.rec-g .cor-chip', m).forEach(ch => { $('input', ch).onchange = e => ch.classList.toggle('on', e.target.checked); });
   $$('.cont-it', m).forEach(it => {
     const ck = $('input', it);
     ck.onchange = () => { it.classList.toggle('on', ck.checked); if (!ck.checked) $$('.niv button', it).forEach(x => x.classList.remove('on')); };
@@ -583,26 +614,34 @@ function detalleAcopio(E, a, dn) {
 
 async function pintarDescargas(c, E) {
   const activos = E.acopios.filter(a => a.estado !== 'Agotado');
-  const st = S.descargasF || { desde: addDias(hoy(), -7), hasta: addDias(hoy(), -1), solo: true };
+  const st = S.descargasF || { desde: addDias(hoy(), -7), hasta: hoy(), filtro: 'todos' };
   S.descargasF = st;
-  c.innerHTML = '<div class="card"><div class="card-h"><div class="t"><h3>Descargas de camiones en acopios</h3><div class="sub">Tickets de la balanza de ingreso. Elegí uno o varios (Shift para un rango) y asignales el acopio donde descargaron.</div></div></div>' +
-    '<div class="bar"><label class="f">Desde<input type="date" id="dD" value="' + st.desde + '"></label><label class="f">Hasta<input type="date" id="dH" value="' + st.hasta + '"></label><label class="chk"><input type="checkbox" id="dSolo"' + (st.solo ? ' checked' : '') + '> Solo sin asignar</label>' +
-    '<div class="row right"><select id="dAc"><option value="">Acopio…</option>' + activos.map(a => '<option value="' + a.id + '">' + esc(a.nombre) + '</option>').join('') + '</select><button class="btn pri" id="dAsig">Asignar <span id="dN"></span></button><button class="btn" id="dQuit">Quitar asignación</button></div></div>' +
-    '<div id="dTab"><div class="skel" style="height:200px"></div></div></div>';
-  if (!activos.length) $('#dTab').insertAdjacentHTML('beforebegin', '<div class="alert warn">' + ICON.alerta + '<div>No hay acopios armados. Armá uno desde «Plano y stock».</div></div>');
+  const puedeR = puede('acopiosConsumo');
+  c.innerHTML = '<div class="card"><div class="card-h"><div class="t"><h3>Camiones que ingresaron</h3><div class="sub">Cada pesaje se carga solo al acopio que recibe su origen o su calidad. El origen sale del viaje cruzado con el ticket; si no hay cruce, del viaje del mismo camión ese día.' + (puedeR ? ' Elegí uno o varios (Shift para un rango) para reasignarlos.' : '') + '</div></div></div>' +
+    '<div class="bar"><label class="f">Desde<input type="date" id="dD" value="' + st.desde + '"></label><label class="f">Hasta<input type="date" id="dH" value="' + st.hasta + '"></label><div id="dF"></div>' +
+    (puedeR ? '<div class="row right"><select id="dAc"><option value="__auto">⚙️ Automático (según reglas)</option>' + activos.map(a => '<option value="' + a.id + '">' + esc(a.nombre) + '</option>').join('') + '<option value="">🚫 No asignar a ningún acopio</option></select><button class="btn pri" id="dAsig">Reasignar <span id="dN"></span></button></div>' : '') + '</div>' +
+    '<div id="dRes" class="mt"></div><div id="dTab"><div class="skel" style="height:200px"></div></div></div>';
+  if (!activos.length) $('#dTab').insertAdjacentHTML('beforebegin', '<div class="alert warn">' + ICON.alerta + '<div>No hay acopios armados. Armá uno desde «Plano y stock» e indicá qué camiones recibe.</div></div>');
   let filas = [];
   const selec = new Set();
   let ultimo = null;
   const nom = id => ((E.acopios.find(x => x.id === id) || {}).nombre || '');
+  const FIL = { todos: () => true, pend: f => !f.acopio && f.como !== 'excluido', sinori: f => !f.origen, man: f => f.como === 'manual' || f.como === 'excluido' };
+  const comoTag = f => f.como === 'auto' ? '<span class="tag t-ok" title="Asignado por regla del acopio">⚙️ ' + esc(nom(f.acopio)) + '</span>' : f.como === 'manual' ? '<span class="tag t-acc" title="Asignado a mano">✋ ' + esc(nom(f.acopio)) + '</span>' : f.como === 'excluido' ? '<span class="tag t-mut">🚫 no asignar</span>' : '<span class="tag t-warn">sin acopio</span>';
   const pintar = () => {
-    const vis = filas.filter(f => !st.solo || !f.acopio);
-    $('#dN').textContent = selec.size ? '(' + selec.size + ' · ' + nf(sum(filas.filter(f => selec.has(f.clave)), f => f.neto)) + ' t)' : '';
-    $('#dTab').innerHTML = vis.length ? '<div class="tw max"><table><thead><tr><th><input type="checkbox" id="dAll"></th><th>Fecha</th><th>Hora</th><th>Ticket</th><th>Dominio</th><th>Chofer</th><th>Origen</th><th class="n">Neto t</th><th>Acopio</th></tr></thead><tbody>' +
-      vis.map(f => '<tr class="click ' + (selec.has(f.clave) ? 'sel' : '') + '" data-c="' + esc(f.clave) + '"><td><input type="checkbox" ' + (selec.has(f.clave) ? 'checked' : '') + '></td><td>' + fCorta(f.fecha) + '</td><td>' + esc(f.hora) + '</td><td>' + esc(f.ticket) + '</td><td>' + esc(f.dominio) + '</td><td>' + esc(f.chofer) + '</td><td>' + esc(f.origen) + '</td><td class="n">' + nf(f.neto, 2) + '</td><td>' + (f.acopio ? '<span class="tag t-ok">' + esc(nom(f.acopio)) + '</span>' : '<span class="tag t-mut">sin asignar</span>') + '</td></tr>').join('') +
-      '</tbody></table></div><div class="sub mt">' + vis.length + ' tickets · ' + nf(sum(vis, f => f.neto)) + ' t</div>' : vacio(filas.length ? 'Todos los tickets del período ya tienen acopio.' : 'Sin pesajes de tierra en el período. Importá el PESAJE.XLS en Cargar → Balanza.');
+    const vis = filas.filter(FIL[st.filtro]);
+    if ($('#dN')) $('#dN').textContent = selec.size ? '(' + selec.size + ' · ' + nf(sum(filas.filter(f => selec.has(f.clave)), f => f.neto)) + ' t)' : '';
+    const n = k => filas.filter(FIL[k]).length;
+    $('#dRes').innerHTML = '<div class="kpis">' + kpi('Automáticos', vn(filas.filter(f => f.como === 'auto').length), nf(sum(filas.filter(f => f.como === 'auto'), f => f.neto)) + ' t', 'ok') + kpi('A mano', vn(n('man')), 'reasignados por molienda') + kpi('Sin acopio', vn(n('pend')), nf(sum(filas.filter(FIL.pend), f => f.neto)) + ' t', n('pend') ? 'warn' : 'ok') + kpi('Sin origen', vn(n('sinori')), 'sin viaje que lo confirme', n('sinori') ? 'warn' : 'ok') + '</div>';
+    $('#dTab').innerHTML = vis.length ? '<div class="tw max"><table><thead><tr>' + (puedeR ? '<th><input type="checkbox" id="dAll"></th>' : '') + '<th>Fecha</th><th>Hora</th><th>Ticket</th><th>Dominio</th><th>Origen</th><th>Calidad</th><th class="n">Neto t</th><th>Acopio</th></tr></thead><tbody>' +
+      vis.map(f => '<tr class="' + (puedeR ? 'click ' : '') + (selec.has(f.clave) ? 'sel' : '') + '" data-c="' + esc(f.clave) + '">' + (puedeR ? '<td><input type="checkbox" ' + (selec.has(f.clave) ? 'checked' : '') + '></td>' : '') + '<td>' + fCorta(f.fecha) + '</td><td>' + esc(f.hora) + '</td><td>' + esc(f.ticket) + '</td><td>' + esc(f.dominio) + '</td>' +
+        '<td>' + (f.origen ? esc(f.origen) + (f.origenComo === 'inferido' ? ' <span class="tag t-mut" title="Sin cruce con el ticket: se tomó el origen de los viajes del mismo camión ese día">inferido</span>' : '') + (f.tipoOrigen ? '<div class="sub">' + esc(f.tipoOrigen) + (f.grupo && f.grupo !== f.origen ? ' · ' + esc(f.grupo) : '') + '</div>' : '') : '<span class="tag t-warn" title="No se cruzó con ningún viaje del talonario">sin origen</span>') + '</td>' +
+        '<td>' + (f.calidad ? '<span class="tag ' + (f.calidad === 'Rechazado' ? 't-bad' : f.calidad === 'Observado' ? 't-warn' : 't-ok') + '">' + esc(f.calidad) + '</span>' : '<span class="sub">–</span>') + '</td><td class="n">' + nf(f.neto, 2) + '</td><td>' + comoTag(f) + '</td></tr>').join('') +
+      '</tbody></table></div><div class="sub mt">' + vis.length + ' tickets · ' + nf(sum(vis, f => f.neto)) + ' t</div>' : vacio(filas.length ? 'No hay camiones con este filtro.' : 'Sin pesajes de tierra en el período. Importá el PESAJE.XLS en Cargar → Balanza.');
     const all = $('#dAll');
     if (all) all.onchange = () => { vis.forEach(f => { if (all.checked) selec.add(f.clave); else selec.delete(f.clave); }); pintar(); };
   };
+  segmento($('#dF'), [['todos', 'Todos'], ['pend', 'Sin acopio'], ['sinori', 'Sin origen'], ['man', 'A mano']], st.filtro, k => { st.filtro = k; selec.clear(); pintar(); }, true);
   const cargar = async () => {
     st.desde = $('#dD').value;
     st.hasta = $('#dH').value;
@@ -612,11 +651,11 @@ async function pintarDescargas(c, E) {
   };
   $('#dD').onchange = cargar;
   $('#dH').onchange = cargar;
-  $('#dSolo').onchange = e => { st.solo = e.target.checked; pintar(); };
   $('#dTab').onclick = e => {
+    if (!puedeR) return;
     const tr = e.target.closest('tr[data-c]');
     if (!tr) return;
-    const vis = filas.filter(f => !st.solo || !f.acopio).map(f => f.clave);
+    const vis = filas.filter(FIL[st.filtro]).map(f => f.clave);
     const k = tr.dataset.c;
     if (e.shiftKey && ultimo !== null) {
       const a = vis.indexOf(ultimo);
@@ -626,42 +665,76 @@ async function pintarDescargas(c, E) {
     ultimo = k;
     pintar();
   };
-  const enviar = async acopio => {
+  if ($('#dAsig')) $('#dAsig').onclick = async () => {
     if (!selec.size) return toast('Elegí al menos un ticket', 'warn');
-    if (acopio === null) { acopio = $('#dAc').value; if (!acopio) return toast('Elegí el acopio', 'warn'); }
+    const acopio = $('#dAc').value;
     bloquear('Guardando…');
     try {
-      const r = await api('asignarDescargas', { claves: Array.from(selec), acopio: acopio });
-      toast(acopio ? r.asignados + ' camiones (' + nf(r.toneladas) + ' t) asignados a ' + nom(acopio) : r.quitados + ' asignaciones quitadas', 'ok');
+      await api('asignarDescargas', { claves: Array.from(selec), acopio: acopio });
+      toast(acopio === '__auto' ? 'Vuelven a la asignación automática' : acopio ? 'Reasignados a ' + nom(acopio) : 'Marcados para no asignar', 'ok');
       await cargar();
     } catch (e) { toast(e.message, 'bad'); } finally { desbloquear(); }
   };
-  $('#dAsig').onclick = () => enviar(null);
-  $('#dQuit').onclick = () => enviar('');
   cargar();
 }
 
 function pintarConsumos(c, E, dn) {
-  const activos = E.acopios.filter(a => a.estado !== 'Agotado');
-  const nom = id => id === 'Molienda' ? 'Molienda' : ((E.acopios.find(x => x.id === id) || {}).nombre || '?');
+  const activos = E.acopios.filter(a => a.estado !== 'Agotado' && a.tipo !== 'Mezcla').concat(E.acopios.filter(a => a.estado !== 'Agotado' && a.tipo === 'Mezcla'));
+  const nom = id => id === 'Molienda' ? 'Molienda' : id === 'Relleno' ? 'Relleno' : ((E.acopios.find(x => x.id === id) || {}).nombre || (id ? '?' : 'Sin ubicar'));
   const turnos = ['T1', 'T2', 'T3'];
-  const sel = S.acopioSel || (activos[0] || {}).id || '';
-  c.innerHTML = '<div class="grid g-21" style="align-items:start"><div class="card"><div class="card-h"><div class="t"><h3>Registrar consumo</h3><div class="sub">De qué acopio se molió y desde cuándo. Las paladas salen del Informe de Producción; si las sabés, cargalas para corregir.</div></div></div>' +
-    '<div class="form"><label class="f">Acopio<select id="cA">' + activos.map(a => '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.nombre) + ' · ' + nf(a.stock) + ' t</option>').join('') + '</select></label>' +
+  const recs = E.recetas || [];
+  const vig = recs.find(r => !r.hasta || r.hasta >= hoy()) || null;
+  const per = r => fCorta(r.desde) + ' ' + (r.turnoDesde || '') + (r.hasta ? ' → ' + fCorta(r.hasta) + ' ' + (r.turnoHasta || '') : ' → sigue');
+  const barra = r => '<div class="barra rec-barra">' + r.componentes.map((x, i) => '<span style="flex:' + x.pct + ';background:' + colorAcopio(E, E.acopios.find(a => a.id === x.acopio) || { id: x.acopio }) + '">' + esc(nom(x.acopio)) + ' · ' + nf(x.partes, 1).replace(/,0$/, '') + '</span>').join('') + '</div>';
+  let comps = vig ? vig.componentes.filter(x => activos.some(a => a.id === x.acopio)).map(x => ({ acopio: x.acopio, partes: x.partes })) : [];
+  if (!comps.length) comps = activos.slice(0, 2).map((a, i) => ({ acopio: a.id, partes: i ? 1 : 2 }));
+  c.innerHTML = '<div class="grid g2" style="align-items:start"><div class="card"><div class="card-h"><div class="t"><h3>🥣 Receta de consumo</h3><div class="sub">De qué acopios se alimenta la molienda y en qué proporción de paladas. Rige para todos los turnos hasta que cargues otra: no hace falta cargar cada día.</div></div></div>' +
+    (vig ? '<div class="rec-vig"><span class="eyebrow">Vigente desde ' + per(vig) + '</span>' + barra(vig) + '<div class="sub">' + vig.componentes.map(x => esc(nom(x.acopio)) + ': ' + nf(x.pct, 0) + ' % de las paladas').join(' · ') + ' · ' + nf(vig.paladas) + ' paladas hasta ahora (≈ ' + nf(vig.paladas * E.fMol) + ' t)</div></div>' : '<div class="alert info">' + ICON.infoI + '<div>Todavía no hay receta. Elegí los acopios y la proporción (por ejemplo 2 paladas de cantera por 1 de excavación).</div></div>') +
+    '<h4 class="mt">' + (vig ? 'Cambiar la receta' : 'Nueva receta') + '</h4><div class="row" style="gap:6px;margin:6px 0"><button type="button" class="btn sm" data-pre="1">Un solo acopio</button><button type="button" class="btn sm" data-pre="1,1">1 a 1</button><button type="button" class="btn sm" data-pre="2,1">2 a 1</button><button type="button" class="btn sm" data-pre="1,2">1 a 2</button><button type="button" class="btn sm" data-pre="3,1">3 a 1</button></div>' +
+    '<div id="rcC"></div><button type="button" class="btn sm" id="rcAdd">+ Acopio</button><div id="rcRes" class="mt"></div>' +
+    '<div class="form mt"><label class="f">Desde<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" id="rcD" value="' + hoy() + '"><select id="rcTD">' + opts(turnos, 'T1', null) + '</select></div></label>' +
+    '<label class="f">Hasta (vacío = sigue)<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" id="rcH"><select id="rcTH">' + opts(turnos, 'T3', null) + '</select></div></label><label class="f full">Observaciones<input id="rcO"></label></div>' +
+    '<div class="row mt"><button class="btn pri" id="rcG">' + ICON.guardar + 'Guardar receta</button></div><p class="sub">La receta anterior se cierra sola en el turno previo. Las paladas de cada turno salen del Informe de Producción.</p></div>' +
+    '<div class="col" style="gap:16px"><div class="card"><div class="card-h"><div class="t"><h3>♻️ Salida de tierra de la playa</h3><div class="sub">Tierra que se saca para relleno de una excavación o de la cantera (por ejemplo, de mala calidad). Se descuenta del stock de la playa.</div></div></div>' +
+    '<div class="form"><label class="f">Fecha<input type="date" id="slF" value="' + hoy() + '"></label><label class="f">De<select id="slA"><option value="">Sin ubicar (playa)</option>' + activos.filter(a => a.tipo !== 'Mezcla').map(a => '<option value="' + a.id + '">' + esc(a.nombre) + ' · ' + nf(a.stock) + ' t</option>').join('') + '</select></label>' +
+    '<label class="f">A dónde<input id="slL" list="slLug" placeholder="Ej.: Excavación Boulevard"><datalist id="slLug">' + nombres('Lugares').filter(n => !esPlanta(n)).map(n => '<option value="' + esc(n) + '">').join('') + '</datalist></label>' +
+    '<label class="f">Cantidad<input id="slC" inputmode="decimal" placeholder="0"></label><label class="f">Unidad<select id="slU"><option value="t">toneladas</option><option value="paladas">paladas</option><option value="m3">m³</option></select></label><label class="f full">Observaciones<input id="slO"></label></div>' +
+    '<div class="row mt"><button class="btn pri" id="slG">' + ICON.guardar + 'Registrar salida</button></div>' +
+    ((E.salidas || []).length ? '<div class="mt">' + tabla([[x => fCorta(x.fecha), 'Fecha'], [x => esc(nom(x.acopio)), 'De'], [x => esc(x.lugar), 'A'], [x => nf(x.toneladas), 't', 'n'], [x => '<button class="btn icon sm dan" data-mx="' + x.id + '">' + ICON.borrar + '</button>', '']], E.salidas) + '</div>' : '') + '</div>' +
+    '<div class="card"><div class="card-h"><div class="t"><h3>Turnos de molienda sin acopio</h3><div class="sub">Turnos con paladas que ninguna receta cubre</div></div></div>' +
+    tabla([[x => fCorta(x.fecha), 'Fecha'], ['turno', 'Turno'], [x => nf(x.paladas), 'Paladas', 'n'], [x => nf(x.asignado) + ' %', 'Asignado', 'n']], E.sinAsignar.slice().reverse(), { vacio: 'Todos los turnos tienen acopio asignado.', max: true }) + '</div></div></div>' +
+    '<details class="mas-det"><summary><span class="mas-t">✋ Corrección manual y traslados</span><span class="mas-s">Cargar paladas conocidas, un consumo puntual o un traslado entre acopios</span><span class="mas-f">' + ICON.der + '</span></summary><div class="mas-c"><div class="card">' +
+    '<div class="form"><label class="f">Acopio<select id="cA">' + activos.map(a => '<option value="' + a.id + '">' + esc(a.nombre) + ' · ' + nf(a.stock) + ' t</option>').join('') + '</select></label>' +
     '<label class="f">Destino<select id="cDst"><option value="Molienda">Molienda (cajón alimentador)</option>' + activos.map(a => '<option value="' + a.id + '">Traslado a ' + esc(a.nombre) + '</option>').join('') + '</select></label>' +
     '<label class="f">Desde<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" id="cD" value="' + addDias(hoy(), -1) + '"><select id="cTD">' + opts(turnos, 'T1', null) + '</select></div></label>' +
     '<label class="f">Hasta (vacío = sigue)<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" id="cH"><select id="cTH">' + opts(turnos, 'T3', null) + '</select></div></label>' +
-    '<label class="f">% de las paladas del turno<input id="cP" type="number" min="1" max="100" value="100"></label>' +
-    '<label class="f">Paladas (opcional, corrige el Informe)<input id="cPal" type="number" min="1" step="1"></label>' +
-    '<label class="f full">Observaciones<input id="cO"></label></div><div class="row mt"><button class="btn pri" id="cG">' + ICON.guardar + 'Guardar</button></div>' +
-    '<p class="sub mt">Si se muele de dos acopios a la vez, cargá uno con 60 % y el otro con 40 % para el mismo período. Para marcar que un acopio se terminó usá «Agotado» en el plano.</p></div>' +
-    '<div class="card"><div class="card-h"><div class="t"><h3>Turnos de molienda sin acopio</h3><div class="sub">Desde el primer consumo registrado</div></div></div>' +
-    tabla([[x => fCorta(x.fecha), 'Fecha'], ['turno', 'Turno'], [x => nf(x.paladas), 'Paladas', 'n'], [x => nf(x.asignado) + ' %', 'Asignado', 'n']], E.sinAsignar.slice().reverse(), { vacio: 'Todos los turnos tienen acopio asignado.' }) + '</div></div>' +
-    '<div class="card"><div class="card-h"><div class="t"><h3>Consumos y traslados registrados</h3></div></div>' +
-    tabla([[x => esc(nom(x.acopio)), 'Acopio'], [x => esc(nom(x.destino)), 'Destino'], [x => x.desde ? fCorta(x.desde) + ' ' + (x.turnoDesde || '') + (x.hasta ? ' → ' + fCorta(x.hasta) + ' ' + (x.turnoHasta || '') : ' → sigue') : '', 'Período'],
-      [x => x.manual ? '<span class="tag t-acc">cargadas</span>' : nf(x.proporcion) + ' % · ' + nf(x.turnos.length) + ' turnos', 'Fuente'], [x => nf(x.pal), 'Paladas', 'n'], [x => nf(x.pal * E.fMol), 't', 'n'], [x => nf(x.pal * E.fMol / dn), '≈ m³', 'n'], [x => esc(x.observaciones), 'Obs.', 'wrap'],
-      [x => '<button class="btn icon sm dan" data-mx="' + x.id + '">' + ICON.borrar + '</button>', '']], E.movimientos, { vacio: 'Sin consumos registrados.' }) + '</div>';
+    '<label class="f">% de las paladas del turno<input id="cP" type="number" min="1" max="100" value="100"></label><label class="f">Paladas (opcional)<input id="cPal" type="number" min="1" step="1"></label><label class="f full">Observaciones<input id="cO"></label></div><div class="row mt"><button class="btn" id="cG">' + ICON.guardar + 'Guardar</button></div></div>' +
+    '<div class="card"><div class="card-h"><div class="t"><h3>Historial de consumos y traslados</h3></div></div>' +
+    tabla([[x => esc(nom(x.acopio)), 'Acopio'], [x => esc(nom(x.destino)) + (x.lugar ? ' · ' + esc(x.lugar) : ''), 'Destino'], [x => x.desde ? fCorta(x.desde) + ' ' + (x.turnoDesde || '') + (x.hasta && x.hasta !== x.desde || x.turnoHasta ? (x.hasta ? ' → ' + fCorta(x.hasta) + ' ' + (x.turnoHasta || '') : ' → sigue') : '') : '', 'Período'],
+      [x => x.receta ? '<span class="tag t-ok">receta · ' + nf(x.partes || x.proporcion, 1).replace(/,0$/, '') + ' partes</span>' : x.manual ? '<span class="tag t-acc">cargadas</span>' : nf(x.proporcion) + ' % · ' + nf(x.turnos.length) + ' turnos', 'Fuente'], [x => nf(x.pal), 'Paladas', 'n'], [x => nf(x.pal * E.fMol), 't', 'n'], [x => esc(x.observaciones), 'Obs.', 'wrap'],
+      [x => '<button class="btn icon sm dan" data-mx="' + x.id + '">' + ICON.borrar + '</button>', '']], E.movimientos, { vacio: 'Sin consumos registrados.' }) + '</div></div></details>';
+  if (S.acopioSel && $('#cA')) $('#cA').value = S.acopioSel;
   S.acopioSel = '';
+  const pintarRec = () => {
+    const tot = sum(comps, x => Number(x.partes) || 0) || 1;
+    $('#rcC').innerHTML = comps.map((x, i) => '<div class="row" style="gap:8px;margin-bottom:6px;flex-wrap:nowrap"><select data-i="' + i + '" data-k="acopio" style="flex:1">' + activos.map(a => '<option value="' + a.id + '"' + (a.id === x.acopio ? ' selected' : '') + '>' + esc(a.nombre) + ' · ' + nf(a.stock) + ' t</option>').join('') + '</select><input data-i="' + i + '" data-k="partes" type="number" min="0" step="0.5" value="' + x.partes + '" style="width:80px"><span class="sub" style="width:50px">paladas</span>' + (comps.length > 1 ? '<button type="button" class="btn icon sm dan" data-x="' + i + '">' + ICON.borrar + '</button>' : '') + '</div>').join('');
+    const l = comps.filter(x => x.acopio && Number(x.partes) > 0).map(x => ({ acopio: x.acopio, partes: Number(x.partes), pct: Number(x.partes) / tot * 100 }));
+    $('#rcRes').innerHTML = l.length ? barra({ componentes: l }) + '<div class="sub">De cada ' + nf(tot, 1).replace(/,0$/, '') + ' paladas: ' + l.map(x => nf(x.partes, 1).replace(/,0$/, '') + ' de ' + esc(nom(x.acopio))).join(', ') + '</div>' : '';
+  };
+  if (activos.length) pintarRec(); else $('#rcC').innerHTML = '<div class="alert warn">' + ICON.alerta + '<div>No hay acopios activos.</div></div>';
+  $('#rcC').addEventListener('change', e => { const el = e.target; if (el.dataset.k) { comps[Number(el.dataset.i)][el.dataset.k] = el.dataset.k === 'partes' ? Number(el.value) : el.value; pintarRec(); } });
+  $('#rcC').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (b) { comps.splice(Number(b.dataset.x), 1); pintarRec(); } });
+  $('#rcAdd').onclick = () => { const libre = activos.find(a => !comps.some(x => x.acopio === a.id)); if (!libre) return toast('No hay más acopios activos', 'warn'); comps.push({ acopio: libre.id, partes: 1 }); pintarRec(); };
+  $$('[data-pre]', c).forEach(b => { b.onclick = () => { const p = b.dataset.pre.split(',').map(Number); const base = comps.map(x => x.acopio).concat(activos.map(a => a.id).filter(id => !comps.some(x => x.acopio === id))); comps = p.map((v, i) => ({ acopio: base[i] || base[0], partes: v })).filter(x => x.acopio); pintarRec(); }; });
+  $('#rcG').onclick = async () => {
+    const d = { desde: $('#rcD').value, turnoDesde: $('#rcTD').value, hasta: $('#rcH').value, turnoHasta: $('#rcTH').value, observaciones: $('#rcO').value, componentes: comps };
+    if (!d.desde) return toast('Indicá desde cuándo', 'warn');
+    try { const r = await escribir('guardarReceta', d, 'Receta de consumo'); toast('Receta guardada' + (r && r.ajustados ? ' · ' + r.ajustados + ' consumo(s) anterior(es) cerrado(s)' : ''), 'ok'); vAcopios('consumos'); } catch (e) { toast(e.message, 'bad', 7000); }
+  };
+  $('#slG').onclick = async () => {
+    const d = { fecha: $('#slF').value, acopio: $('#slA').value, lugar: $('#slL').value.trim(), cantidad: $('#slC').value, unidad: $('#slU').value, observaciones: $('#slO').value };
+    try { await escribir('guardarSalidaPlaya', d, 'Salida de tierra'); await cargarResumen(true); toast('Salida registrada', 'ok'); vAcopios('consumos'); } catch (e) { toast(e.message, 'bad', 7000); }
+  };
   $('#cG').onclick = async () => {
     const d = { acopio: $('#cA').value, destino: $('#cDst').value, desde: $('#cD').value, turnoDesde: $('#cTD').value, hasta: $('#cH').value, turnoHasta: $('#cTH').value, proporcion: $('#cP').value, paladas: $('#cPal').value, observaciones: $('#cO').value };
     if (!d.acopio) return toast('Elegí el acopio', 'warn');
@@ -669,8 +742,8 @@ function pintarConsumos(c, E, dn) {
   };
   c.onclick = async e => {
     const b = e.target.closest('button[data-mx]');
-    if (!b || !(await confirmar('Eliminar', '¿Eliminar este consumo?', 'Eliminar', true))) return;
-    try { await escribir('eliminarMovimientoAcopio', { id: b.dataset.mx }, 'Eliminar consumo'); vAcopios('consumos'); } catch (er) { toast(er.message, 'bad'); }
+    if (!b || !(await confirmar('Eliminar', '¿Eliminar este movimiento?', 'Eliminar', true))) return;
+    try { await escribir('eliminarMovimientoAcopio', { id: b.dataset.mx }, 'Eliminar movimiento'); await cargarResumen(true); vAcopios('consumos'); } catch (er) { toast(er.message, 'bad'); }
   };
 }
 

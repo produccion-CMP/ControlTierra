@@ -733,12 +733,13 @@ function calcBalance(desde, hasta) {
   const consumoDe = f => (g(f).molT || 0) + ((g(f).molPal || 0) - (g(f).molPalConT || 0)) * fMolHist;
   const ingresoDe = f => (g(f).ingresoT || 0) + (g(f).ingresoEst || 0) - (excl ? (g(f).rechT || 0) : 0);
   const siloOutDe = f => (g(f).siloPal || 0) * fSilo;
-  const P = stockValidado(fechas, ingresoDe, consumoDe, ajustes.filter(a => a.nodo === 'Playa'));
+  const salidaDe = f => g(f).salidaT || 0;
+  const P = stockValidado(fechas, ingresoDe, f => consumoDe(f) + salidaDe(f), ajustes.filter(a => a.nodo === 'Playa'));
   const Si = stockValidado(fechas, consumoDe, siloOutDe, ajustes.filter(a => a.nodo === 'Silo'));
   const serie = fechas.map((f, i) => {
     const d = g(f);
     return {
-      fecha: f, ingreso: (d.ingresoT || 0) + (d.ingresoEst || 0), ingresoBal: d.ingresoT || 0, ingresoEst: d.ingresoEst || 0, rech: d.rechT || 0, ingresoPlaya: ingresoDe(f), tickets: d.tickets || 0, consumo: consumoDe(f), molPal: d.molPal || 0, siloOut: siloOutDe(f), siloPal: d.siloPal || 0,
+      fecha: f, ingreso: (d.ingresoT || 0) + (d.ingresoEst || 0), ingresoBal: d.ingresoT || 0, ingresoEst: d.ingresoEst || 0, rech: d.rechT || 0, ingresoPlaya: ingresoDe(f), tickets: d.tickets || 0, consumo: consumoDe(f), salida: salidaDe(f), molPal: d.molPal || 0, siloOut: siloOutDe(f), siloPal: d.siloPal || 0,
       stockPlaya: P.v[i], estPlaya: P.est[i], stockSilo: Si.v[i], estSilo: Si.est[i],
       tCamion: d.tickets ? d.ingresoT / d.tickets : null, fMol: d.molPalConT > 0 ? d.molT / d.molPalConT : null, litros: d.litros || 0,
       estimado: (d.molPal || 0) > (d.molPalConT || 0)
@@ -764,7 +765,7 @@ function calcBalance(desde, hasta) {
     stockPlaya: stockPlaya, stockSilo: stockSilo, estPlaya: ult ? ult.estPlaya : 'sin', estSilo: ult ? ult.estSilo : 'sin',
     inicioPlaya: P.inicio, inicioSilo: Si.inicio, playaInvalidaDesde: P.invalidoDesde, siloInvalidoDesde: Si.invalidoDesde,
     maxPlaya: maxP, maxSilo: maxS, capPlaya: capP, capSilo: capS,
-    ingreso: sum(R, d => d.ingresoT), rechT: sum(R, d => d.rechT), ingresoPlaya: sum(enR, s => s.ingresoPlaya), tickets: sum(R, d => d.tickets), consumo: sum(enR, s => s.consumo),
+    ingreso: sum(R, d => d.ingresoT), rechT: sum(R, d => d.rechT), ingresoPlaya: sum(enR, s => s.ingresoPlaya), tickets: sum(R, d => d.tickets), consumo: sum(enR, s => s.consumo), salida: sum(enR, s => s.salida),
     siloOut: sum(enR, s => s.siloOut), molPal: sum(R, d => d.molPal), siloPal: sum(R, d => d.siloPal), litros: sum(R, d => d.litros),
     palCam: sum(R, d => d.palCam), palAco: sum(R, d => d.palAco), palViajes: sum(R, d => d.palViajes), palPes: sum(R, d => d.palPes), ingresoEst: sum(R, d => d.ingresoEst), molT: sum(R, d => d.molT), molPalConT: sum(R, d => d.molPalConT), viajes: sum(R, d => d.viajes), unid: sum(R, d => d.unid), internos: sum(R, d => d.internos),
     consumoMedio: consumoMedio, siloMedio: siloMedio,
@@ -810,6 +811,27 @@ function seguimientoStock(nodo) {
     vb30: items.filter(x => x.tipo === 'vb' && difDias(x.fecha, hoy()) <= 30).length,
     stockAl: stockAl
   };
+}
+
+function camionInfo(d) {
+  const k = normDom(d);
+  return ((S.resumen && S.resumen.camiones) || []).find(c => normDom(c.dominio) === k) || null;
+}
+const esTercero = d => { const c = camionInfo(d); return !!c && c.propiedad === 'Tercero'; };
+const proveedorDominio = d => { const c = camionInfo(d); return c && c.propiedad === 'Tercero' ? (c.proveedor || 'Terceros') : ''; };
+const modoTerceros = () => { const m = lsGet('tierra_terceros', '') || par('TERCEROS_EVALUACION', 'agrupar'); return ['agrupar', 'ocultar', 'mostrar'].indexOf(m) >= 0 ? m : 'agrupar'; };
+const visibleDominio = d => !(esTercero(d) && modoTerceros() === 'ocultar');
+const etiquetaDominio = d => esTercero(d) ? ' <span class="tag t-mut" title="Camión de terceros">🚚 ' + esc(proveedorDominio(d)) + '</span>' : '';
+
+function netoCamiones() {
+  const out = {};
+  ((S.resumen && S.resumen.netos && S.resumen.netos.camiones) || []).forEach(c => { out[normDom(c.dominio)] = c; });
+  return out;
+}
+
+function toleranciaTxt(x) {
+  if (x.media === null || x.media === undefined) return 'mediana ' + nf(x.mediana, 2) + ' t · rango ' + nf(x.inf, 1) + '–' + nf(x.sup, 1) + ' t';
+  return 'media ' + nf(x.media, 2) + ' ± ' + nf(x.sd, 2) + ' t · normal ' + nf(x.inf, 1) + '–' + nf(x.sup, 1) + ' t';
 }
 
 function conciliar(datos) {
@@ -869,16 +891,19 @@ function conciliar(datos) {
     pares.push({ v: viajes[c.vi], p: pes[c.pi], dt: c.dt });
   });
   const lim = {};
+  const est = netoCamiones();
   const porD = agrupar(pes, p => normDom(p.dominio));
   Object.keys(porD).forEach(d => {
+    const e = est[d];
+    if (e && e.evalua) { lim[d] = [e.inf, e.sup, e.mediana, e.media, e.sd]; return; }
     const a = porD[d].map(p => p.neto).filter(x => x !== null).sort((x, y) => x - y);
     if (a.length < 5) return;
     const q1 = quant(a, 0.25);
     const q3 = quant(a, 0.75);
-    lim[d] = [q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1), quant(a, 0.5)];
+    lim[d] = [q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1), quant(a, 0.5), null, null];
   });
-  const atipicos = pes.filter(p => { const l = lim[normDom(p.dominio)]; return l && (p.neto < l[0] || p.neto > l[1]); })
-    .map(p => Object.assign({}, p, { mediana: lim[normDom(p.dominio)][2] }));
+  const atipicos = pes.filter(p => { const l = lim[normDom(p.dominio)]; return l && p.neto !== null && (p.neto < l[0] || p.neto > l[1]); })
+    .map(p => { const l = lim[normDom(p.dominio)]; return Object.assign({}, p, { mediana: l[2], media: l[3], sd: l[4], inf: l[0], sup: l[1] }); });
   const dias = {};
   const di = f => dias[f] || (dias[f] = { fecha: f, unid: 0, internos: 0, palCam: 0, viajesTot: 0, viajes: 0, tickets: 0, neto: 0, pares: 0 });
   (datos.tramos || []).forEach(t => {

@@ -197,7 +197,7 @@ function controles(r, b) {
 
   add('a_atipicos', A, 'alerta', 'Netos normales', 'Que el neto de cada camión esté dentro de su rango habitual.', () => {
     if (!k.atipicos.length) return { sev: 'ok', t: 'Netos dentro de lo habitual', d: 'Sin pesadas fuera del rango de cada camión.' };
-    return { sev: 'info', t: pl(k.atipicos.length, 'neto fuera de lo normal', 'netos fuera de lo normal'), d: 'Muy distintos a los habituales del mismo camión.', ruta: '#/tablero/viajes', filas: k.atipicos, cols: cols.ticket.concat([[x => nf(x.mediana, 2), 'Mediana', 'n']]) };
+    return { sev: 'info', t: pl(k.atipicos.length, 'neto fuera de lo normal', 'netos fuera de lo normal'), d: 'Muy distintos a los habituales del mismo camión.', ruta: '#/tablero/viajes', filas: k.atipicos, cols: cols.ticket.concat([[x => x.media !== null && x.media !== undefined ? nf(x.media, 2) : nf(x.mediana, 2), 'Media t', 'n'], [x => x.sd !== null && x.sd !== undefined ? '± ' + nf(x.sd, 2) : '–', 'Desvío', 'n'], [x => nf(x.inf, 1) + ' – ' + nf(x.sup, 1), 'Rango normal t']]) };
   });
 
   add('a_superpuestos', A, 'ruta', 'Viajes posibles', 'Un camión o un chofer no puede hacer dos viajes al mismo tiempo.', () => {

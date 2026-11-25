@@ -464,3 +464,75 @@ Pestaña nueva en Acopios → «Reparto de la playa». La usan el rol molienda y
 - **Responsable de molienda**: puede importar la balanza de ingreso.
 - **Pantallas cargadas**: Balance, Viajes, Cantera, Calidad y Combustible muestran primero los indicadores y gráficos principales. El resto queda en «📋 Ver información detallada», que recuerda si se dejó abierto. En Inicio, «Para revisar» muestra 4 observaciones.
 
+## v22 · Visto bueno del stock de playa
+- Nuevo módulo **Cargar → Visto bueno de stock** (responsable de molienda y admin). Muestra el stock calculado de playa o silo al cierre de una fecha, en t, m³ y paladas, y lo que entró y salió desde el último control.
+  - ✅ **Coincide**: registra el visto bueno sin tocar el stock.
+  - ⚠️ **No coincide**: registra la diferencia (parece haber más / menos) con un comentario obligatorio. Queda como pendiente hasta el próximo ajuste o visto bueno.
+  - 📏 **Medir y ajustar**: lleva al ajuste de stock.
+- **Seguimiento**: línea de tiempo con vistos buenos, observaciones y ajustes, y un gráfico del stock con los controles marcados.
+  - Si después de un visto bueno se cargan o corrigen datos de esa fecha o anteriores y el stock cambia más que `TOLERANCIA_VISTO_BUENO` (3 %) y `DIFERENCIA_MIN_VISTO_BUENO` (50 t), avisa con el valor nuevo.
+- **Controles**:
+  - «Control de stock periódico» acepta un ajuste o un visto bueno.
+  - Nuevo control «Visto bueno del stock de playa»: cada `DIAS_VISTO_BUENO` (7) días, y avisa si hay una observación pendiente o si el stock cambió después del visto bueno.
+- **Inicio**: la fila «Control de stock de playa» y una etiqueta en el nodo Playa («✅ visto bueno dd/mm»; «⚠️ observado» solo para editores).
+- **Informes de estado**: una línea con el último visto bueno o la observación pendiente.
+- Hoja nueva **VistosBuenos** [id, fecha, hora, nodo, estado, stock, m3, apreciacion, nota, usuario, ts]. Se crea sola. Acciones nuevas: `guardarVistoBueno` y `eliminarVistoBueno` (esta última solo admin).
+
+## v22.1 · Horómetro de pala en viajes con decimal
+- Corrección: el campo de horómetro del remito usaba la clase `hr`, que la app trata como hora, y convertía «16154.2» en «16:15». Ahora usa `hrm`.
+- Formato: hasta 1 decimal, con punto o coma (16154.2 / 16154,2). Al salir del campo se normaliza a «16154.2». Con 2 decimales se marca en rojo y no deja guardar.
+- Backend: `horNum_` / `horONulo_` validan y redondean a 1 decimal. Se aplican al guardar, al leer la planilla y a la lectura con IA. La columna HOROMETRO PALA se guarda con formato `0.0`.
+
+## v22.2 · Horas del talonario sin forzar
+- Al cargar la hora de carga, la descarga **ya no se completa sola**. La estimación (carga + ciclo medio del chofer) aparece solo como texto gris «≈ HH:MM» dentro del campo y no se guarda. Hay que escribir la hora del talonario.
+- «Precargar desde balanza» crea los renglones solo con el **N° de ticket** y deja carga y descarga vacías para completarlas con el talonario. Los renglones con ticket y sin horas se validan, ya no se descartan.
+- La etiqueta del ticket muestra «balanza HH:MM (Δ N min)» como referencia; la hora guardada es la del talonario. El botón «usar» de la balanza sigue disponible, pero solo se aplica si se toca.
+- Corrección: el campo **Ticket** también tenía la clase `hr`, que la app trata como hora, y recortaba el número a 3 dígitos. Ahora usa `hrm`.
+
+## v22.3 · Registro de cargas del archivo de balanza y recuperación del PIN
+- **Cargar → Balanza de ingreso**:
+  - nueva tarjeta «Registro de cargas del archivo», con la última carga (cuándo, quién, archivo), el rango de fechas de los registros, los pesajes y los nuevos;
+  - historial de las últimas 15 cargas;
+  - el aviso de importación completa muestra fecha, hora, usuario y rango de registros.
+- **`restablecerPinAdmin()`**: se ejecuta desde el editor de Apps Script.
+  - Pone un PIN nuevo al usuario «Admin» (o al primer admin). Si existe la propiedad del script `ADMIN_PIN_NUEVO`, usa ese valor (4 a 8 dígitos) y después la borra; si no, genera uno de 6 dígitos.
+  - Lo muestra en el registro de ejecución, lo envía por correo al dueño del script y lo anota en AuditoriaAdmin.
+
+## v22.4 · Corregir registros de viajes y cantera
+- Nuevo módulo **Cargar → Corregir registros** (abastecimiento y admin), en `#/cargar/corregir/viajes|cantera`.
+  - Búsqueda por período y por texto (talonario, chofer, dominio, máquina, operador u origen).
+  - **Viajes**: un renglón por talonario. ✏️ abre el talonario en modo edición (`#/cargar/viajes/<fecha>/<N°>`). Se puede cambiar cualquier campo, incluso la fecha. Los talonarios de hojas históricas aparecen marcados «histórico · planilla»; el backend impide duplicarlos.
+  - **Cantera**: un renglón por fecha y máquina. ✏️ abre la jornada de esa fecha.
+  - **Historial de correcciones**: antes y después de cada cambio, con usuario, fecha y motivo.
+- Al editar un talonario o una jornada ya registrada, aparece un campo «Motivo de la corrección (opcional)».
+- Backend:
+  - `guardarViajes_` (edición), `eliminarViajes_` y `guardarJornada_` (cuando reemplaza una jornada existente) registran el cambio en AuditoriaAdmin.
+  - Acciones nuevas: `viajesEditables` y `historialCorrecciones`.
+
+## v23 · Capacidades, neto por camión, terceros, lugares, calendario, acopios automáticos y plano con SILO
+- **Capacidad máxima** de la playa y del silo, editable desde Tablero → Balance (chip «📐 capacidad», molienda y admin). Se aplica a las barras, los gráficos y los informes. Acción `guardarCapacidades`.
+- **Neto por camión**: tabla en Tablero → Viajes → detalle con pesajes, media, desvío, CV, rango normal (media ± k·σ), mín/máx y pesajes fuera de rango.
+  - Robusta a errores groseros (descarta valores a más de 4 MAD).
+  - Parámetros `NETO_K_SIGMA` (2), `NETO_VENTANA_DIAS` (180) y `NETO_MIN_PESAJES` (5).
+  - En Revisión y en los controles, «neto fuera de lo normal» muestra la media, el desvío y la tolerancia.
+- **Informes semanales**: se elige la semana (lunes a domingo, domingo a sábado, sábado a viernes…) y el día de envío; se muestra el próximo envío. Columna nueva Informes.`inicio`.
+- **Unificar y agrupar lugares** (`#/maestros/lugares`, abastecimiento y admin):
+  - detecta nombres duplicados o parecidos y los unifica;
+  - permite asignar grupo (p. ej. «Excavaciones ciudad») y tipo (Cantera propia, Excavación, Planta, Relleno);
+  - se aplica al leer los viajes, sin tocar la planilla original. Hoja nueva `LugaresMapa`.
+  - En Tablero → Viajes, «Viajes por origen» se ve por lugar, grupo o tipo.
+- **Patentes y proveedores** (`#/maestros/patentes`): cada camión se marca Propio o Tercero, con proveedor y paladas.
+  - En las evaluaciones (indicadores por camión e informe de camioneros), los terceros se agrupan por proveedor, se ocultan o se muestran. `TERCEROS_EVALUACION` y selector en el tablero.
+  - Columnas nuevas Camiones.`propiedad` y `proveedor`.
+- **Calendario**:
+  - Ingreso → Cantera usa los colores de la cantera. Viajes y Pesajes colorea si coinciden los viajes a planta con los pesajes (los internos no cuentan) y marca el origen (⛏️ cantera propia / 🏗️ excavación).
+  - Consumo es una sola vista de molienda (playa → silo) más silo → producción.
+  - Stock reúne playa y silo.
+- **Acopios simplificados**:
+  - Cada acopio indica qué camiones **recibe automáticamente** (lugares, grupos, tipos y/o calidad, desde una fecha). Los pesajes se asignan solos según el origen del viaje cruzado; si no hay cruce, se toma el origen de los viajes del mismo camión ese día.
+  - Pestaña «Ingresos»: automático / a mano / sin acopio / sin origen. Molienda y admin reasignan o vuelven al automático.
+  - **Receta de consumo** (p. ej. 2 paladas de cantera : 1 de excavación) que rige hasta la próxima; la anterior se cierra sola.
+  - **Salida de tierra** (relleno de excavaciones o de la cantera): descuenta el stock de la playa y del acopio.
+  - Columnas nuevas: Acopios (`recibe`, `recibeCalidad`, `auto`, `recibeDesde`) y MovimientosAcopio (`receta`, `partes`, `lugar`, `toneladas`).
+- **Plano**: un solo GALPÓN y recuadro **SILO** (de 2H a 8O).
+

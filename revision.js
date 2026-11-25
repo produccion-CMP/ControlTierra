@@ -96,7 +96,9 @@ function pintarCruce(c, R, st) {
   C.pes.forEach(q => { pes[clavePesaje(q)] = q; });
   const via = {};
   C.viajes.forEach(v => { via[claveViaje(v)] = v; });
-  const atip = new Set(C.atipicos.map(clavePesaje));
+  const atipM = {};
+  C.atipicos.forEach(x => { atipM[clavePesaje(x)] = x; });
+  const atip = { has: k => !!atipM[k] };
   const vent = num(par('VENTANA_MATCH_MIN', 120)) || 120;
   const hV = v => v.horaDescarga || v.horaCarga || '';
   const filas = [];
@@ -105,7 +107,7 @@ function pintarCruce(c, R, st) {
     const difs = [];
     if (normDom(p.v.dominio) !== normDom(p.p.dominio)) difs.push('patente distinta');
     if (p.dt !== null && p.dt !== undefined && p.dt > 60) difs.push(nf(p.dt, 0) + ' min entre descarga y pesaje');
-    if (atip.has(clavePesaje(p.p))) difs.push('neto fuera de lo normal del camión');
+    if (atip.has(clavePesaje(p.p))) { const x = atipM[clavePesaje(p.p)]; difs.push('neto ' + nf(p.p.neto, 2) + ' t fuera de lo normal del camión (' + toleranciaTxt(x) + ')'); }
     add(p.v.fecha, hV(p.v), { tipo: difs.length ? 'dif' : 'ok', v: p.v, p: p.p, como: p.manual ? 'manual' : p.porTicket ? 'ticket' : 'auto', dt: p.dt, difs: difs, a: p.manual });
   });
   const tomado = new Set();
@@ -131,7 +133,7 @@ function pintarCruce(c, R, st) {
   const seg = (k, val, cls, t) => val ? '<div class="vb ' + cls + '" style="flex:' + val + '" title="' + t + '"><b>' + nf(val) + '</b><span>' + t + '</span></div>' : '';
   const vCel = v => '<div class="rc v"><span class="src">📒 Talonario ' + esc(v.comprobante) + (v.nroViaje ? ' · viaje ' + v.nroViaje : '') + '</span><b>' + esc(v.horaCarga || '–') + ' → ' + esc(v.horaDescarga || '–') + '</b> <span class="dom">' + (v.dominio ? esc(normDom(v.dominio)) : '<span class="tag t-bad">sin patente</span>') + '</span><div class="sub">' + esc(v.chofer) + ' · ' + esc(v.origen) + (v.ticketSalida ? ' · 🎫 ' + esc(v.ticketSalida) : '') + '</div></div>';
   const puedeCorr = puede('pesaje') || puede('acopiosConsumo');
-  const pCel = q => '<div class="rc p"><span class="src">⚖️ Ticket ' + esc(q.ticket || '–') + (q.corregido ? ' <span class="tag t-info" title="' + esc(q.nota || '') + '">✏️ corregido</span>' : '') + (puedeCorr ? ' <button class="lnk" data-corr="' + esc(clavePesaje(q)) + '">corregir</button>' : '') + '</span><b>' + esc(q.hora) + '</b> <span class="dom">' + esc(normDom(q.dominio)) + '</span><div class="sub">' + nf(q.neto, 2) + ' t netas' + (q.manual ? ' · carga manual' : '') + (q.sinSalida ? ' · sin pesaje de salida' : '') + '</div></div>';
+  const pCel = q => '<div class="rc p"><span class="src">⚖️ Ticket ' + esc(q.ticket || '–') + (q.corregido ? ' <span class="tag t-info" title="' + esc(q.nota || '') + '">✏️ corregido</span>' : '') + (puedeCorr ? ' <button class="lnk" data-corr="' + esc(clavePesaje(q)) + '">corregir</button>' : '') + '</span><b>' + esc(q.hora) + '</b> <span class="dom">' + esc(normDom(q.dominio)) + '</span><div class="sub">' + nf(q.neto, 2) + ' t netas' + (atipM[clavePesaje(q)] ? ' <span class="tag t-warn" title="' + esc(toleranciaTxt(atipM[clavePesaje(q)])) + '">fuera de lo normal: ' + nf(atipM[clavePesaje(q)].inf, 1) + '–' + nf(atipM[clavePesaje(q)].sup, 1) + ' t</span>' : '') + (q.manual ? ' · carga manual' : '') + (q.sinSalida ? ' · sin pesaje de salida' : '') + '</div></div>';
   const vacioCel = (lado, txt) => '<div class="rc nada ' + lado + '">' + txt + '</div>';
   const lazo = (cls, ic, t, d) => '<div class="lazo ' + cls + '"><span class="ic">' + ic + '</span><b>' + t + '</b>' + (d ? '<small>' + d + '</small>' : '') + '</div>';
   const fila = f => {
