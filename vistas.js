@@ -225,7 +225,7 @@ async function vInicio() {
       '<span class="nl io"><i class="in">+ ' + nf(b.ingresoPlaya) + ' t entró</i><i class="out">− ' + nf(b.consumo) + ' t salió</i></span>' + (b.diasPlaya !== null ? '<span class="nl sec">≈ ' + nf(b.diasPlaya, 1) + ' días de molienda</span>' : '') + badgeVistoBueno(R), '#/tablero/balance', ilusStock('playa', pctP, b.stockPlaya === null)) +
     nodo('molienda', 'molienda', 'Molienda', vn(b.consumo) + '<small> t</small>', ln('≈ ' + nf(b.molPal * m3p) + ' m³') + ln(nf(b.molPal) + ' paladas', 'al cajón') + '<span class="nl sec">' + nf(b.fMol, 2) + ' t/palada · ' + nf(molT) + ' t por balanza</span>', '#/tablero/balance') +
     nodo('silo', 'silo', 'Silo', ss.v, ln(ss.m3) + delta(dS, ultimo ? 'en el día' : 'en ' + dias + ' días') + '<span class="nl io"><i class="in">+ ' + nf(b.consumo) + ' t entró</i><i class="out">− ' + nf(b.siloOut, 0) + ' t salió</i></span>' + (b.diasSilo !== null ? '<span class="nl sec">≈ ' + nf(b.diasSilo, 1) + ' días de producción</span>' : '') + '<span class="nl sec">' + nf(molT) + ' t por balanza dinámica · ' + nf(b.siloPal) + ' pal. a producción</span>', '#/tablero/balance', ilusStock('silo', pctS, b.stockSilo === null)) +
-    '</div><div class="flujo-leg"><span class="nbadge mv">Movimiento</span><span>tierra que pasó por esa etapa en el período (se suma)</span><span class="nbadge st">Stock</span><span>tierra que hay al ' + alF + ' (es una foto, no se suma)</span><span class="pt"></span><span>sentido del flujo</span></div></div>' + '<div id="proyPlaya"></div>' +
+    '</div><div class="flujo-leg"><span class="nbadge mv">Movimiento</span><span>tierra que pasó por esa etapa en el período (se suma)</span><span class="nbadge st">Stock</span><span>tierra que hay al ' + alF + ' (es una foto, no se suma)</span><span class="pt"></span><span>sentido del flujo</span></div></div>' + '<div id="proyPlaya"></div>' + cardActualizaciones(R) +
     (!S.ses ? '<div class="grid g2 stagger" style="align-items:stretch">' + (cis ? gaugeCisterna(cis) : '') +
       '<div class="card spark"><div class="row"><span class="eyebrow">Stock en playa</span><span class="right tag t-mut">t' + (b.inicioPlaya && S.ses ? ' · desde ' + fCorta(b.inicioPlaya) : '') + '</span></div><div class="chart"><canvas id="spSto"></canvas>' + (b.inicioPlaya ? '' : '<div class="chart-vacio">Sin stock inicial de playa.</div>') + '</div></div></div>' +
       '<div class="grid g2 stagger">' +
@@ -446,7 +446,7 @@ function tabBalance(c) {
     S.ses ? ['Stock de playa', 'stock inicial o último ajuste + ingresos − consumo de molienda. Antes del primer ajuste se reconstruye hacia atrás; si da negativo se marca «sin dato» hasta el próximo ajuste.'] : ['Stock de playa', 'stock medido + ingresos − consumo de molienda.'],
     ['m³', 'aproximados: t ÷ densidad (' + nf(b.densidad, 2) + ' t/m³ = t por palada ÷ ' + nf(b.m3Palada) + ' m³ de balde).'],
     ['Stock de silo', 'lo que pasó por la balanza dinámica − paladas extraídas × factor del silo.']
-  ]) + resumenTablero(b) + '<div class="grid g2">' + caja('chPlaya', 'Playa: ingreso y consumo diario', 'Arriba lo que entra, abajo lo que sale. El rombo es el saldo del día: <b class="verde">verde</b> la playa creció, <b class="rojo">rojo</b> bajó.') + caja('chSilo', 'Silo: entrada y extracción diaria', 'Entrada = consumo de molienda. El rombo es el saldo del día: <b class="verde">verde</b> el silo creció, <b class="rojo">rojo</b> bajó.') + '</div>' +
+  ]) + resumenTablero(b) + '<div class="grid g2">' + caja('chPlaya', 'Playa: ingreso y consumo diario', 'Arriba lo que entra, abajo lo que sale. El rombo es el saldo del día: <b class="verde">verde</b> la playa creció, <b class="rojo">rojo</b> bajó. 🌧️ día con lluvia (o parada por clima en cantera).') + caja('chSilo', 'Silo: entrada y extracción diaria', 'Entrada = consumo de molienda. El rombo es el saldo del día: <b class="verde">verde</b> el silo creció, <b class="rojo">rojo</b> bajó.') + '</div>' +
     caja('chStock', 'Evolución de stocks', 'Toneladas al cierre de cada día', 'lg') + detIni('balance', 'Toneladas por palada' + (S.ses ? ', ajustes medidos vs calculados' : '') + ' y detalle día por día') + tarjetaCalibracion(b) +
     (!S.ses ? '' : '<div class="card"><div class="card-h"><div class="t"><h3>Ajustes de stock: medido vs calculado</h3><div class="sub">Tolerancia ±' + par('TOLERANCIA_INVENTARIO', 10) + ' %</div></div></div>' +
     tabla([[x => fMedia(x.fecha), 'Fecha'], ['nodo', 'Nodo'], [x => nf(x.teorico, 0), 'Calculado t', 'n'], [x => nf(x.medido, 0), 'Medido t', 'n'], [x => nf(x.medido / b.densidad, 0), '≈ m³', 'n'], [x => (x.dif >= 0 ? '+' : '') + nf(x.dif, 0), 'Diferencia t', 'n'],
@@ -455,7 +455,8 @@ function tabBalance(c) {
     tabla([[r => '<a href="#/dia/' + r.fecha + '">' + fMedia(r.fecha) + '</a>', 'Fecha'], [r => nf(r.ingreso, 1), 'Ingreso t', 'n'], [r => nf(r.consumo, 1) + (r.estimado ? ' *' : ''), 'Consumo t', 'n'], [r => nf(r.consumo / b.densidad, 0), '≈ m³', 'n'], [r => r.stockPlaya === null ? '<span class="tag t-warn">sin dato</span>' : nf(r.stockPlaya, 0) + (r.estPlaya === 'rec' ? ' ↺' : ''), 'Stock playa t', 'n'],
       [r => nf(r.siloOut, 1), 'Extr. silo t', 'n'], [r => r.stockSilo === null ? '–' : nf(r.stockSilo, 0), 'Stock silo t', 'n'], [r => nf(r.tCamion, 1), 't/camión', 'n'], [r => nf(r.fMol, 2), 't/palada mol.', 'n']],
     b.serie.slice().reverse(), { max: true }) + '<div class="sub mt">* consumo estimado con factor por falta de balanza dinámica en algún turno.' + (S.ses ? ' ↺ stock reconstruido hacia atrás desde el primer ajuste.' : '') + '</div></div>' + DET_FIN;
-  barrasNeto('chPlaya', L, b.serie.map(s => s.ingresoPlaya), b.serie.map(s => s.consumo), 'Ingreso a playa t', 'Consumo t', color(1), color(2), irDia(b.serie));
+  barrasNeto('chPlaya', L, b.serie.map(s => s.ingresoPlaya), b.serie.map(s => s.consumo), 'Ingreso a playa t', 'Consumo t', color(1), color(2), irDia(b.serie), diasLluvia(b.serie.map(s => s.fecha), {}));
+  marcarLluvia('chPlaya', b.serie.map(s => s.fecha));
   barrasNeto('chSilo', L, b.serie.map(s => s.consumo), b.serie.map(s => s.siloOut), 'Entrada t', 'Extracción t', color(2), color(3), irDia(b.serie));
   grafico('chStock', 'line', L, [
     { label: 'Stock playa t', data: b.serie.map(s => s.stockPlaya), borderColor: color(1), backgroundColor: color(1) },
@@ -464,18 +465,21 @@ function tabBalance(c) {
   $('#csvBal').onclick = () => csv('balance_' + S.desde + '_' + S.hasta, [['fecha', 'Fecha'], ['ingreso', 'Ingreso t'], ['consumo', 'Consumo t'], ['stockPlaya', 'Stock playa t'], ['siloOut', 'Extraccion silo t'], ['stockSilo', 'Stock silo t'], ['tCamion', 't/camion'], ['fMol', 't/palada molienda']], b.serie);
 }
 
-function barrasNeto(id, L, ent, sal, lEnt, lSal, cEnt, cSal, alClick) {
+function barrasNeto(id, L, ent, sal, lEnt, lSal, cEnt, cSal, alClick, lluvia) {
   const neto = ent.map((v, i) => (v || 0) - (sal[i] || 0));
   const ok = cssVar('--ok') || '#16a34a';
   const mal = cssVar('--bad') || '#dc2626';
-  return grafico(id, 'bar', L, [
+  registrarLluvia();
+  const ch = grafico(id, 'bar', L, [
     { label: lEnt, data: ent.map(v => v || 0), backgroundColor: cEnt, stack: 's', order: 2 },
     { label: lSal, data: sal.map(v => -(v || 0)), backgroundColor: cSal, stack: 's', order: 2 },
     { type: 'line', label: 'Saldo del día t', data: neto, showLine: false, pointStyle: 'rectRot', pointRadius: 7, pointHoverRadius: 9, pointBackgroundColor: neto.map(v => v >= 0 ? ok : mal), pointBorderColor: cssVar('--chart-surface') || '#fff', pointBorderWidth: 2, borderColor: 'transparent', backgroundColor: ok, order: 1 }
   ], {
-    scales: { x: { stacked: true }, y: { stacked: false, beginAtZero: false, grid: { color: c => c.tick.value === 0 ? cssVar('--text') : cssVar('--line'), lineWidth: c => c.tick.value === 0 ? 1.5 : 1 } } },
-    plugins: { tooltip: { callbacks: { label: c => ' ' + c.dataset.label + ': ' + (c.datasetIndex === 2 ? (c.parsed.y >= 0 ? '+' : '−') : '') + nf(Math.abs(c.parsed.y), 1) } } }
+    scales: { x: { stacked: true }, y: { stacked: false, beginAtZero: false, grace: lluvia ? '14%' : 0, grid: { color: c => c.tick.value === 0 ? cssVar('--text') : cssVar('--line'), lineWidth: c => c.tick.value === 0 ? 1.5 : 1 } } },
+    plugins: { tooltip: { callbacks: { label: c => ' ' + c.dataset.label + ': ' + (c.datasetIndex === 2 ? (c.parsed.y >= 0 ? '+' : '−') : '') + nf(Math.abs(c.parsed.y), 1), footer: it => { const m = it.length && it[0].chart.$lluvia; const l = m && m[it[0].dataIndex]; return l ? l.txt : ''; } } } }
   }, alClick);
+  if (ch && lluvia) ch.$lluvia = lluvia;
+  return ch;
 }
 
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-vori]'); if (!b) return; lsSet('tierra_verOrigen', b.dataset.vori); render(); });
@@ -483,7 +487,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 function selTerceros() {
   if (!((S.resumen && S.resumen.camiones) || []).some(c => c.propiedad === 'Tercero')) return '';
   const m = modoTerceros();
-  return '<div class="seg sm" title="Camiones de terceros">' + [['agrupar', '🚚 Agrupar terceros'], ['ocultar', 'Ocultar'], ['mostrar', 'Mostrar']].map(o => '<button type="button" data-terc="' + o[0] + '" class="' + (o[0] === m ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>';
+  return '<div class="seg sm" title="Dominios de terceros">' + [['agrupar', '🚚 Agrupar terceros'], ['ocultar', 'Ocultar'], ['mostrar', 'Mostrar']].map(o => '<button type="button" data-terc="' + o[0] + '" class="' + (o[0] === m ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>';
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-terc]'); if (!b) return; lsSet('tierra_terceros', b.dataset.terc); render(); });
 
@@ -1170,4 +1174,67 @@ async function vDia(f) {
   stagger(app());
   contar(app());
   enlazarInformes(app());
+}
+
+function cardActualizaciones(R) {
+  const a = R.actualizaciones;
+  if (!a) return '';
+  const regs = [['jornada', 'Cantera'], ['viajes', 'Viajes'], ['pesajes', 'Balanza'], ['calidad', 'Calidad'], ['molienda', 'Molienda y silo'], ['gasoil', 'Gasoil'], ['control', 'Control de stock'], ['acopios', 'Acopios']];
+  const items = regs.filter(r => a[r[0]] && (a[r[0]].dato || a[r[0]].ts)).map(r => {
+    const x = a[r[0]];
+    const sm = x.dato ? semaforoDias(x.dato) : { cls: 'mut', txt: '' };
+    return '<div class="ua-i"><span class="ua-d ' + sm.cls + '"></span><div><b>' + esc(r[1]) + '</b>' +
+      (x.dato ? '<span>datos al ' + esc(fCorta(x.dato)) + (sm.txt ? ' · ' + esc(sm.txt) : '') + '</span>' : '') +
+      (x.ts ? '<span class="sec">cargado ' + esc(tsTxt(x.ts)) + (S.ses && x.usuario ? ' · ' + esc(x.usuario) : '') + '</span>' : '') + '</div></div>';
+  });
+  if (!items.length) return '';
+  return '<div class="card ua-card"><div class="card-h"><div class="t"><h3>🕒 Últimas actualizaciones</h3><div class="sub">Fecha del último dato y momento de la última carga de cada registro</div></div></div><div class="ua-g">' + items.join('') + '</div></div>';
+}
+
+function diasLluvia(fechas, mm) {
+  const umbral = num(par('LLUVIA_MM_MARCA', 1)) || 1;
+  const D = {};
+  ((S.resumen && S.resumen.diario) || []).forEach(d => { D[d.fecha] = d; });
+  return fechas.map(f => {
+    const d = D[f] || {};
+    const par0 = (d.seg || []).some(x => x[0] === 'clima') || (d.paradas || []).some(p => /clim|lluvia/i.test(p));
+    const m = mm[f];
+    const llueve = (m !== undefined && m >= umbral) || par0;
+    if (!llueve) return null;
+    return { ico: m !== undefined && m >= 20 ? '⛈️' : '🌧️', mm: m, txt: '🌧️ ' + (m !== undefined ? nf(m, 1) + ' mm de lluvia' : 'lluvia') + (par0 ? ' · parada por clima en cantera' : '') };
+  });
+}
+
+async function marcarLluvia(id, fechas) {
+  if (!fechas.length) return;
+  const mm = await lluviaHistorica(fechas[0], fechas[fechas.length - 1]);
+  const ch = S.charts[id];
+  if (!ch || !document.getElementById(id)) return;
+  ch.$lluvia = diasLluvia(fechas, mm);
+  ch.draw();
+}
+
+let LLUVIA_PLUGIN = false;
+function registrarLluvia() {
+  if (LLUVIA_PLUGIN || typeof Chart === 'undefined') return;
+  LLUVIA_PLUGIN = true;
+  Chart.register({
+    id: 'lluvia',
+    afterDatasetsDraw(ch, a, op) {
+      const marcas = ch.$lluvia;
+      if (!Array.isArray(marcas)) return;
+      const x = ch.scales.x;
+      const ctx = ch.ctx;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      marcas.forEach((m, i) => {
+        if (!m) return;
+        const px = x.getPixelForValue(i);
+        ctx.font = '14px sans-serif';
+        ctx.fillText(m.ico, px, ch.chartArea.top + 18);
+      });
+      ctx.restore();
+    }
+  });
 }

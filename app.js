@@ -177,7 +177,7 @@ async function render() {
       else await vConfig(p[1] || 'Maquinas');
     } else if (v === 'maestros') {
       if (!S.ses || !puede('corregir')) app().innerHTML = '<div class="vista card empty">' + ICON.alerta + 'Disponible para el responsable de abastecimiento y administradores.</div>';
-      else if (p[1] === 'patentes') vPatentes();
+      else if (p[1] === 'patentes' || p[1] === 'dominios') vPatentes();
       else await vLugares();
     } else if (v === 'datos') {
       if (!S.ses || rolN(S.ses.rol) !== 'admin') app().innerHTML = '<div class="vista card empty">' + ICON.alerta + 'Solo administradores.</div>';
@@ -322,13 +322,13 @@ const DEF_CONFIG = {
 
 const GRUPOS_CFG = [
   ['⛏️', 'Cantera', ['Maquinas', 'Operadores', 'CausasParada']],
-  ['🚛', 'Viajes y camiones', ['Choferes', 'Dominios', 'Patentes', 'Lugares', 'Unificar', 'TiposViaje', 'Responsables']],
+  ['🚛', 'Viajes y camiones', ['Choferes', 'Dominios', 'Lugares', 'Unificar', 'TiposViaje', 'Responsables']],
   ['✉️', 'Informes', ['Informes', 'Correos']],
   ['⚙️', 'Sistema', ['Usuarios', 'Parametros', 'Datos']]
 ];
 
 function segConfig(hoja) {
-  const ESP = { Datos: ['Bases de datos', '#/datos'], Patentes: ['Patentes y proveedores', '#/maestros/patentes'], Unificar: ['Unificar y agrupar lugares', '#/maestros/lugares'] };
+  const ESP = { Datos: ['Bases de datos', '#/datos'], Dominios: ['Dominios y proveedores', '#/maestros/dominios'], Unificar: ['Unificar y agrupar lugares', '#/maestros/lugares'] };
   const nom = k => ESP[k] ? ESP[k][0] : DEF_CONFIG[k].t;
   $('#segCfg').innerHTML = '<nav class="cfg-nav">' + GRUPOS_CFG.map(g => '<div class="cfg-g' + (g[2].indexOf(hoja) >= 0 ? ' on' : '') + '"><span class="cfg-gt">' + g[0] + ' ' + g[1] + '</span><div class="cfg-ps">' +
     g[2].map(k => '<a class="cfg-p' + (k === hoja ? ' on' : '') + '" href="' + (ESP[k] ? ESP[k][1] : '#/config/' + k) + '">' + esc(nom(k)) + '</a>').join('') + '</div></div>').join('') + '</nav>';
@@ -346,7 +346,7 @@ async function vConfig(hoja) {
     (def.fijo ? '' : '<button class="btn" id="cfgAdd">+ Agregar</button>') + '<button class="btn pri" id="cfgSave">' + ICON.guardar + 'Guardar cambios</button></div></div>' +
     (hoja === 'Correos' ? '<p class="sub" style="margin:-4px 0 10px">Marcá qué recibe cada persona. Pasá el mouse por cada título para ver qué se envía.</p>' : '') +
     (hoja === 'Camiones' ? '<div class="row" style="margin:-4px 0 10px"><button class="btn sm" id="cfgSug">' + ICON.balanza + 'Agregar los camiones de la balanza con las paladas sugeridas</button><span class="sub">Sugerido = neto habitual del camión ÷ ' + nf(num(par('T_POR_PALADA_CANTERA', 4.5)) || 4.5, 1) + ' t por palada</span></div>' : '') +
-    (hoja === 'Informes' ? '<div id="infCards" class="inf-cards"></div>' : hoja === 'Correos' ? '<div id="corCards" class="cor-cards"></div>' : '<div class="tw max" style="max-height:62vh"><table class="edit ' + (hoja === 'Correos' ? 'matriz' : '') + '"><thead>' +
+    (hoja === 'Informes' ? '<div class="inf-hora"><span>⏰</span><div><b>Hora de envío de todos los informes programados</b><div class="sub">Diarios, semanales y mensuales salen a esta hora (Google la respeta con ±15 min).</div></div><input type="time" id="infHora" value="' + esc(par('INFORME_HORA', '') || ('0' + (num(par('INFORME_DIARIO_HORA', 7)) || 7)).slice(-2) + ':00') + '"><button class="btn pri" id="infHoraG">Guardar hora</button></div><div id="infCards" class="inf-cards"></div>' : hoja === 'Correos' ? '<div id="corCards" class="cor-cards"></div>' : '<div class="tw max" style="max-height:62vh"><table class="edit ' + (hoja === 'Correos' ? 'matriz' : '') + '"><thead>' +
       (def.grupos ? '<tr class="grp">' + def.grupos.map(g => '<th colspan="' + g[1] + '">' + g[0] + '</th>').join('') + (def.fijo ? '' : '<th></th>') + '</tr>' : '') +
       '<tr>' + def.c.map(c => { const tip = TIPS_CFG[c[0]] || ''; return '<th' + (tip ? ' title="' + esc(tip) + '" class="con-tip"' : '') + '>' + c[1] + (tip ? ' <span class="qi">?</span>' : '') + '</th>'; }).join('') + (def.fijo ? '' : '<th></th>') + '</tr></thead><tbody id="cfgB"></tbody></table></div>') + '</div></div>';
   $('#bIA').onclick = probarIAUI;
@@ -445,6 +445,15 @@ function ocultosInf(f) {
 }
 
 function pintarInformesCfg(filas) {
+  if ($('#infHoraG')) $('#infHoraG').onclick = async () => {
+    try {
+      const r = await escribir('guardarHoraInformes', { hora: $('#infHora').value }, 'Hora de informes');
+      await cargarResumen(true);
+      toast('Los informes se enviarán a las ' + r.txt, 'ok');
+    } catch (e) {
+      toast(e.message, 'bad');
+    }
+  };
   const ayer = addDias(hoy(), -1);
   $('#infCards').innerHTML = filas.map((f, i) => {
     const oc = ocultosInf(f);

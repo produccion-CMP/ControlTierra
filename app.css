@@ -1441,3 +1441,18 @@ svg.plano .pl-silo { fill: color-mix(in srgb, var(--info) 18%, var(--pl-galpon))
 svg.plano .pl-cono { fill: color-mix(in srgb, var(--info) 35%, transparent); stroke: var(--info); stroke-width: 1; }
 svg.plano .pl-lbl-silo { fill: var(--info); font-size: 15px; letter-spacing: .12em; }
 svg.plano.foto .pl-silo { fill-opacity: .45; }
+.lg-t th.ord { cursor: pointer; user-select: none; white-space: nowrap; }
+.lg-t th.ord:hover, .lg-t th.ord.on { color: var(--accent); }
+.inf-hora { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; margin-bottom: 14px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); }
+.inf-hora > span { font-size: 1.6rem; }
+.inf-hora > div { flex: 1; min-width: 220px; }
+.inf-hora input { width: 130px; }
+
+.ua-card{margin-top:16px}
+.ua-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.ua-i{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line,rgba(127,127,127,.2));border-radius:10px}
+.ua-i b{display:block;font-size:13px}
+.ua-i span{display:block;font-size:12px;opacity:.85}
+.ua-i span.sec{opacity:.65}
+.ua-d{width:9px;height:9px;border-radius:50%;margin-top:5px;flex:none;background:#999}
+.ua-d.ok{background:#2e9e5b}.ua-d.warn{background:#d9a21b}.ua-d.bad{background:#d24b3e}

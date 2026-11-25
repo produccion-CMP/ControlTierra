@@ -536,3 +536,16 @@ Pestaña nueva en Acopios → «Reparto de la playa». La usan el rol molienda y
   - Columnas nuevas: Acopios (`recibe`, `recibeCalidad`, `auto`, `recibeDesde`) y MovimientosAcopio (`receta`, `partes`, `lugar`, `toneladas`).
 - **Plano**: un solo GALPÓN y recuadro **SILO** (de 2H a 8O).
 
+
+## v24 · Unificación de lugares, dominios, hora de informes, últimas actualizaciones y lluvia
+
+| Cambio | Detalle |
+|---|---|
+| Unificar lugares | Las reglas se guardan por nombre exacto: varias modificaciones en una sola grabación (antes variantes con tildes/mayúsculas se pisaban). Columnas ordenables (clic en el encabezado; se recuerda el orden). |
+| Dominios | «Patentes» pasa a «Dominios y proveedores» (`#/maestros/dominios`). |
+| Hora de informes | Parámetro `INFORME_HORA` (HH:MM). Se edita en Configuración → Informes; reinstala el disparador al guardar. |
+| Últimas actualizaciones | Tarjeta en Inicio visible para todos (también lectores/visitantes): fecha del último dato y momento de la última carga por registro. El usuario se muestra solo con sesión. Se guarda en la propiedad `ULT_ACTUALIZACION`. |
+| Lluvia en gráfico | «Playa: ingreso y consumo diario» marca 🌧️ (⛈️ ≥ 20 mm) los días con lluvia ≥ `LLUVIA_MM_MARCA` (Open-Meteo, histórico) o con parada por clima en cantera. Tooltip con mm. |
+
+- Actualizar: `Code.gs`, `Informes.gs`, nueva versión de la implementación, `web/` (caché `tierra-cevil-v37`).
+- Tras actualizar: Configuración → Informes → guardar la hora una vez para reinstalar el disparador.

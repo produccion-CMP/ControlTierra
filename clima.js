@@ -140,3 +140,27 @@ async function abrirClima() {
   ], { scales: { y: { position: 'left', title: { display: true, text: '°C' } }, y1: { position: 'right', min: 0, max: 100, grid: { display: false }, title: { display: true, text: '%' } }, y2: { display: false, min: 0, suggestedMax: 10 } } });
   return m;
 }
+
+async function lluviaHistorica(desde, hasta) {
+  const u = climaUbic();
+  const k = 'tierra_lluvia_' + u.lat.toFixed(3) + '_' + u.lon.toFixed(3);
+  const c = lsGet(k, null) || { ts: 0, d: {}, desde: '' };
+  if (Date.now() - c.ts < 6 * 3600000 && c.desde && c.desde <= desde) return c.d;
+  const out = Object.assign({}, c.d);
+  const tz = '&timezone=America%2FArgentina%2FBuenos_Aires';
+  const ll = 'latitude=' + u.lat + '&longitude=' + u.lon;
+  const lim = addDias(hoy(), -90);
+  const pon = j => { const x = (j && j.daily) || {}; (x.time || []).forEach((f, i) => { if (x.precipitation_sum[i] !== null && x.precipitation_sum[i] !== undefined) out[f] = x.precipitation_sum[i]; }); };
+  try {
+    const r = await fetch('https://api.open-meteo.com/v1/forecast?' + ll + '&daily=precipitation_sum&past_days=92&forecast_days=1' + tz);
+    if (r.ok) pon(await r.json());
+    if (desde < lim) {
+      const r2 = await fetch('https://archive-api.open-meteo.com/v1/archive?' + ll + '&daily=precipitation_sum&start_date=' + desde + '&end_date=' + lim + tz);
+      if (r2.ok) pon(await r2.json());
+    }
+    lsSet(k, { ts: Date.now(), d: out, desde: desde < lim ? desde : lim });
+  } catch (e) {
+    console.warn(e);
+  }
+  return out;
+}
