@@ -90,18 +90,15 @@ const AYUDA = {
     controles: ['m_atraso', 'm_factor', 'm_estimados']
   },
   'cargar/ajustes': {
-    t: 'Ajuste de stock', sector: 'molienda', que: 'Cargá cuánta tierra hay en la playa o el silo, en toneladas o en m³. La app convierte con la densidad y compara con lo calculado. Hace falta un primer ajuste (stock inicial) para que se vea el stock.',
+    t: 'Control de stock', sector: 'molienda', que: 'Compará el stock calculado de la playa o el silo con lo que ves. Si coincide, dá el visto bueno; si no, cargá lo que hay (t o m³) y queda como ajuste. Hace falta un primer ajuste para que se calcule el stock.',
     guia: [
-      ['Cuándo medir', 'Una vez por mes y cada vez que el stock calculado se aleje de lo que se ve. Al cierre de un turno, sin palas trabajando. El ajuste fija el stock al inicio del día.'],
-      ['Qué llevar', 'Cinta de 50 m o rueda medidora, regla de 3 m, celular con inclinómetro y un balde de volumen conocido.'],
-      ['Pila cónica', 'Perímetro del pie con la cinta a ras del suelo. Si no se puede subir, medí el largo del talud y la app calcula la altura.<span class="formula">r = P / 2π · h = √(talud² − r²) · V = π·r²·h / 3</span>'],
-      ['Pila alargada', 'Largo y ancho al pie, largo y ancho de la cresta y altura media. Cresta en filo: ancho 0.<span class="formula">V = h/6 · (A_pie + 4·A_media + A_cresta)</span>'],
-      ['Pilas irregulares', 'Dividilas en tramos parecidos a un cono o a una pila alargada y cargá cada tramo como una pila.'],
-      ['Densidad aparente', 'Balde lleno sin apretar, enrasado y pesado: (peso − tara) ÷ volumen. Promediá 3 pilas. Con lluvia sube. Alternativa: neto de un camión ÷ volumen de su caja enrasada.'],
-      ['Drone o topografía', 'Lo más preciso (±2–3 %). Cargalo como «Volumen medido».'],
-      ['Precisión', 'Con cinta y fórmulas el error es de ±10 %: medí siempre con el mismo método y mirá la tendencia.']
+      ['Cuándo', 'Al menos cada DIAS_VISTO_BUENO días (7 por defecto), al cierre de un turno y sin palas trabajando.'],
+      ['Coincide', 'Visto bueno: no cambia el stock, deja registrado que se controló.'],
+      ['No coincide', 'Ajuste: fija el stock en lo que cargás, al inicio del día elegido. Desde ahí se suman ingresos y se restan consumos.'],
+      ['Silo', 'Calculadora por conos: alto de cada cono → m³ y t con el ángulo de reposo y la densidad de la tierra molida (Capacidad y geometría).<span class="formula">r = h ÷ tan α · V = π·r²·h / 3</span>'],
+      ['Densidad', 'Playa: t por palada de molienda ÷ m³ del balde. Silo: DENSIDAD_SILO (si está vacío, la de la playa).']
     ],
-    calc: [['Lo que hay ahora / Stock inicial', 'fijan el stock en ese valor al inicio del día.'], ['Sumar / restar', 'suma o resta toneladas (negativo para restar).'], ['t ↔ m³', 'densidad = t por palada de molienda ÷ m³ del balde (M3_POR_PALADA).'], ['Diferencia', 'medido − calculado. Si se repite en el mismo sentido, revisá el t/palada o los ingresos.'], ['Sin dato', 'si el stock calculado da negativo, la app no lo muestra hasta el próximo ajuste.']],
+    calc: [['Ajuste', 'fija el stock en ese valor al inicio del día.'], ['Visto bueno', 'confirma el stock calculado sin cambiarlo.'], ['t ↔ m³', 'con la densidad de playa o del silo.']],
     controles: ['m_cubicacion', 'm_vistobueno', 'm_inventario', 'm_stock']
   },
   revision: {

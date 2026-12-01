@@ -8,8 +8,7 @@ const MODULOS = [
   ['pesaje', 'Balanza de ingreso', 'Importar el PESAJE.XLS para cruzarlo con los viajes.', 'balanza', 2, 'pesajes', 'abastecimiento'],
   ['calidad', 'Calidad de tierra', 'Calidad enviada (abastecimiento) y recibida (molienda) de los camiones de la balanza, en bloque.', 'calidad', 5, 'calidad', 'abastecimiento'],
   ['molienda', 'Molienda y silo', 'Se lee del Informe de Producción; acá se corrige un turno.', 'molienda', 7, 'molienda', 'molienda'],
-  ['vistobueno', 'Visto bueno de stock', 'Confirmar que el stock calculado coincide con lo que se ve, sin ajustarlo.', 'ok', 3, 'vistoBueno', 'molienda'],
-  ['ajustes', 'Ajuste de stock', 'Cargar cuánta tierra hay en playa o silo, en t o m³.', 'ajuste', 4, 'cubicacion', 'molienda']
+  ['ajustes', 'Control de stock', 'Visto bueno si el stock calculado coincide; si no, ajuste con lo que hay en playa o silo (t o m³).', 'ajuste', 4, 'control', 'molienda']
 ];
 
 async function vCargar(mod, arg, arg2) {
@@ -18,7 +17,8 @@ async function vCargar(mod, arg, arg2) {
   if (!ok()) return;
   if (!mod) {
     const tarjeta = m => {
-      const f = (S.resumen.ultimo || {})[m[5]];
+      const u0 = S.resumen.ultimo || {};
+      const f = m[5] === 'control' ? [u0.cubicacion, u0.vistoBueno].filter(Boolean).sort().pop() : u0[m[5]];
       const sm = semaforoDias(f);
       return '<a class="card hover modulo" href="#/cargar/' + m[0] + '"><span class="ic" style="background:' + COL(m[4]) + '">' + ICON[m[3]] + '</span><h3>' + m[1] + '</h3><p class="sub">' + m[2] + '</p>' +
         '<div class="pie"><span class="semaforo ' + sm.cls + '"></span>' + (f ? 'Último dato: ' + fMedia(f) + ' · ' + sm.txt : 'Sin datos') + '</div></a>';
@@ -42,8 +42,7 @@ async function vCargar(mod, arg, arg2) {
   if (mod === 'pesaje') return edPesaje(volver);
   if (mod === 'molienda') return edMolienda(arg || hoy(), volver);
   if (mod === 'calidad') return edCalidad(arg || hoy(), volver);
-  if (mod === 'ajustes') return edAjustes(volver);
-  if (mod === 'vistobueno') return edVistoBueno(volver, arg === 'Silo' ? 'Silo' : 'Playa');
+  if (mod === 'ajustes' || mod === 'vistobueno') return edControlStock(volver, arg === 'Silo' ? 'Silo' : 'Playa');
 }
 
 function dice(a, b) {
@@ -1215,190 +1214,7 @@ async function guardarCalidad(volver, defs) {
   }
 }
 
-const FORMAS_PILA = {
-  cono: { t: 'Cono', campos: [['per', 'Perímetro del pie (m)'], ['h', 'Altura (m)'], ['tal', 'o largo del talud (m)']] },
-  prisma: { t: 'Pila alargada', campos: [['L', 'Largo al pie (m)'], ['W', 'Ancho al pie (m)'], ['l', 'Largo de la cresta (m)'], ['w', 'Ancho de la cresta (m)'], ['h', 'Altura (m)']] },
-  medido: { t: 'Volumen medido', campos: [['v', 'Volumen (m³)']] }
-};
-
-function volumenPila(p) {
-  const g = k => num(p[k]);
-  if (p.forma === 'cono') {
-    const per = g('per');
-    if (!per) return null;
-    const r = per / (2 * Math.PI);
-    let h = g('h');
-    const tal = g('tal');
-    if (!h && tal && tal > r) h = Math.sqrt(tal * tal - r * r);
-    return h ? Math.PI * r * r * h / 3 : null;
-  }
-  if (p.forma === 'prisma') {
-    const L = g('L');
-    const W = g('W');
-    const h = g('h');
-    if (!L || !W || !h) return null;
-    const l = g('l') || 0;
-    const w = g('w') || 0;
-    return h / 6 * (L * W + 4 * ((L + l) / 2) * ((W + w) / 2) + l * w);
-  }
-  return g('v');
-}
-
-function figuraPila(forma) {
-  if (forma === 'cono') return '<svg class="figura" viewBox="0 0 220 110"><path class="rel" d="M20 90 L110 18 L200 90 Z"/><ellipse cx="110" cy="90" rx="90" ry="10"/><line class="cota" x1="110" y1="18" x2="110" y2="90"/><text x="116" y="58">h</text><text x="60" y="48">talud</text><text x="92" y="108">perímetro</text></svg>';
-  if (forma === 'prisma') return '<svg class="figura" viewBox="0 0 220 110"><path class="rel" d="M14 92 L206 92 L164 30 L58 30 Z"/><line class="cota" x1="58" y1="22" x2="164" y2="22"/><line class="cota" x1="14" y1="100" x2="206" y2="100"/><line class="cota" x1="186" y1="30" x2="186" y2="92"/><text x="96" y="18">largo cresta</text><text x="88" y="110">largo al pie</text><text x="192" y="64">h</text></svg>';
-  return '<svg class="figura" viewBox="0 0 220 110"><path class="rel" d="M10 90 C40 40 70 30 100 50 C130 20 170 30 210 90 Z"/><circle cx="110" cy="18" r="8" style="fill:none;stroke:var(--accent);stroke-width:2"/><path d="M96 18 H124 M110 4 V32" style="stroke:var(--accent);stroke-width:2"/><text x="64" y="106">drone / topografía</text></svg>';
-}
-
-const TIPO_AJUSTE_TXT = { 'Cubicación': 'Medición', 'Stock inicial': 'Stock inicial', 'Corrección': 'Corrección' };
-
-function edAjustes(volver) {
-  const lista = (S.resumen.ajustes || []).slice().sort((a, b) => a.fecha < b.fecha ? 1 : -1);
-  const pilas = lsGet('tierra_pilas', [{ nombre: 'Pila 1', forma: 'cono' }]);
-  const bal = calcBalance(addDias(hoy(), -30), hoy());
-  const densNodo = { Playa: bal.densidad, Silo: num(par('DENSIDAD_SILO', '')) || bal.densidad };
-  const stk = (v, d) => v === null || v === undefined ? '<b>sin dato</b>' : '<b>' + nf(v, 0) + ' t</b> (≈ ' + nf(v / d, 0) + ' m³)';
-  let nodo = 'Playa';
-  let tipo = lista.some(a => a.nodo === 'Playa' && a.tipo !== 'Corrección') ? 'Cubicación' : 'Stock inicial';
-  let unidad = lsGet('tierra_ajuste_unidad', 't');
-  app().innerHTML = '<div class="vista"><div class="hero"><div class="row">' + volver + '<div><div class="eyebrow">Carga de datos · Molienda</div><h1>Ajuste de stock</h1><p class="sub">Calculado hoy: playa ' + stk(bal.stockPlaya, densNodo.Playa) + ' · silo ' + stk(bal.stockSilo, densNodo.Silo) + '</p></div></div>' +
-    '<div class="row"><a class="btn" href="#/cargar/vistobueno">' + ICON.ok + 'Dar visto bueno</a>' + botonInforme('cubicacion', { fecha: hoy() }, 'Informe') + '</div></div>' +
-    '<div class="alert info">' + ICON.infoI + '<div>Si el stock calculado coincide con lo que se ve en la playa, no hace falta ajustarlo: <a href="#/cargar/vistobueno"><b>dá el visto bueno</b></a> y queda registrado el control.</div></div>' +
-    '<div class="grid g-21" style="align-items:start"><div class="card"><div class="card-h"><div class="t"><h3>¿Cuánta tierra hay?</h3><div class="sub">Escribí lo que hay en toneladas o en metros cúbicos; la app hace la conversión.</div></div></div>' +
-    '<div class="form"><label class="f">Fecha<input type="date" id="aF" value="' + hoy() + '"></label><label class="f">Lugar<div id="aNseg"></div></label>' +
-    '<label class="f full">Qué cargás<div id="aTseg"></div></label>' +
-    '<label class="f">Cantidad<div class="row" style="gap:8px;flex-wrap:nowrap"><input type="number" step="0.1" id="aV" inputmode="decimal" style="flex:1"><span class="unid-tog" id="aU"><button type="button" data-u="t">t</button><button type="button" data-u="m3">m³</button></span></div></label>' +
-    '<label class="f">Motivo (obligatorio)<input id="aO" placeholder="Ej: medición mensual con odómetro"></label></div>' +
-    '<div id="aRes"></div>' +
-    '<div class="row mt"><button class="btn pri" id="aG">' + ICON.guardar + 'Guardar ajuste</button></div>' +
-    '<details class="mt calc-pilas"><summary><b>¿No sabés los m³? Calculalos midiendo las pilas</b></summary><div class="mt"><div class="row"><button class="btn sm" id="cAdd">+ Agregar pila</button><button class="btn ghost sm" id="bGuiaCub">' + ICON.infoI + 'Cómo medir</button></div><div id="cPilas" class="mt"></div><div class="calc-res" id="cRes"></div></div></details></div>' +
-    '<div class="col" style="gap:16px"><div id="aSol"></div><div class="card"><div class="card-h"><div class="t"><h3>Registrados</h3></div></div>' + tabla([[r => esAdmin() ? '<div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn icon sm" data-aed="' + r.id + '" title="Corregir">✏️</button><button class="btn icon sm dan" data-ax="' + r.id + '" title="Eliminar">' + ICON.borrar + '</button></div>' : '', ''], [r => fCorta(r.fecha), 'Fecha'], ['nodo', 'Lugar'], [r => TIPO_AJUSTE_TXT[r.tipo] || r.tipo, 'Qué'], [r => nf(r.toneladas, 0), 't', 'n'], [r => nf(r.toneladas / (densNodo[r.nodo] || bal.densidad), 0), '≈ m³', 'n'], [r => esc(r.observaciones), 'Motivo', 'wrap']], lista) + '</div></div></div></div>';
-  misSolicitudes($('#aSol'), 'ajusteStock');
-  $('#bGuiaCub').onclick = abrirAyuda;
-  enlazarInformes(app());
-  const toT = v => v === null ? null : unidad === 't' ? v : v * densNodo[nodo];
-  const pintarU = () => $$('#aU button').forEach(b => b.classList.toggle('on', b.dataset.u === unidad));
-  const resultado = () => {
-    const f = $('#aF').value;
-    const v = num($('#aV').value);
-    const el = $('#aRes');
-    if (!f || v === null) { el.innerHTML = '<p class="sub mt">Densidad usada: ' + nf(densNodo[nodo], 2) + ' t/m³ (t por palada ÷ ' + nf(bal.m3Palada) + ' m³ del balde).</p>'; return; }
-    const t = toT(v);
-    const m3 = t / densNodo[nodo];
-    const b2 = calcBalance(addDias(f, -1), addDias(f, -1));
-    const teo = nodo === 'Playa' ? b2.stockPlaya : b2.stockSilo;
-    const tol = num(par('TOLERANCIA_INVENTARIO', 10)) || 10;
-    let tarj3 = '';
-    let nota = '';
-    if (tipo === 'Corrección') {
-      tarj3 = '<div><div class="l">Queda</div><div class="v">' + (teo === null ? '–' : nf(teo + t, 0) + ' t') + '</div><div class="s">' + (teo === null ? 'sin stock calculado' : '≈ ' + nf((teo + t) / densNodo[nodo], 0) + ' m³') + '</div></div>';
-      nota = 'Suma (o resta, con negativo) a lo calculado.';
-    } else if (teo === null) {
-      tarj3 = '<div><div class="l">Calculado</div><div class="v">sin dato</div><div class="s">este ajuste fija el punto de partida</div></div>';
-      nota = 'Desde esta fecha la app suma lo que entra y resta lo que se muele. Los días anteriores se reconstruyen hacia atrás.';
-    } else {
-      const dif = t - teo;
-      const pct = teo ? dif / Math.abs(teo) * 100 : null;
-      const fuera = pct !== null && Math.abs(pct) > tol;
-      tarj3 = '<div class="' + (fuera ? 'bad' : '') + '"><div class="l">Diferencia con lo calculado</div><div class="v">' + (dif >= 0 ? '+' : '') + nf(dif, 0) + ' t</div><div class="s">calculado ' + nf(teo, 0) + ' t' + (pct !== null ? ' · ' + nf(pct, 1) + ' %' : '') + '</div></div>';
-      nota = fuera ? (dif < 0 ? 'Hay menos tierra que lo calculado: puede que se muela más de lo que se registra o falten salidas.' : 'Hay más tierra que lo calculado: pueden faltar ingresos registrados o el t/palada de molienda está alto.') : 'Dentro de lo esperable (±' + tol + ' %).';
-    }
-    el.innerHTML = '<div class="ajuste-res"><div><div class="l">Toneladas</div><div class="v">' + nf(t, 0) + ' t</div><div class="s">' + (unidad === 'm3' ? 'convertido' : 'cargado') + '</div></div><div><div class="l">Metros cúbicos</div><div class="v">≈ ' + nf(m3, 0) + ' m³</div><div class="s">' + (unidad === 'm3' ? 'cargado' : 'convertido') + ' · ' + nf(densNodo[nodo], 2) + ' t/m³</div></div>' + tarj3 + '</div><p class="sub mt">' + nota + '</p>';
-  };
-  const tipos = () => segmento($('#aTseg'), [['Cubicación', 'Lo que hay ahora (medición)'], ['Stock inicial', 'Stock inicial'], ['Corrección', 'Sumar / restar']], tipo, k => { tipo = k; resultado(); }, true);
-  segmento($('#aNseg'), [['Playa', 'Playa'], ['Silo', 'Silo']], 'Playa', k => { nodo = k; resultado(); }, true);
-  tipos();
-  pintarU();
-  $('#aU').onclick = e => {
-    const b = e.target.closest('[data-u]');
-    if (!b || b.dataset.u === unidad) return;
-    const v = num($('#aV').value);
-    if (v !== null) $('#aV').value = Math.round((b.dataset.u === 'm3' ? v / densNodo[nodo] : v * densNodo[nodo]) * 10) / 10;
-    unidad = b.dataset.u;
-    lsSet('tierra_ajuste_unidad', unidad);
-    pintarU();
-    resultado();
-  };
-  ['#aF', '#aV'].forEach(q => { $(q).addEventListener('input', resultado); $(q).addEventListener('change', resultado); });
-  resultado();
-  const pintarPilas = () => {
-    $('#cPilas').innerHTML = pilas.map((p, i) => '<div class="maq" style="margin-bottom:10px"><div class="maq-h"><div class="t"><input data-p="' + i + '" data-k="nombre" value="' + esc(p.nombre) + '" style="width:150px;font-weight:800"><div class="seg sm" style="display:inline-flex">' +
-      Object.keys(FORMAS_PILA).map(f => '<button type="button" data-p="' + i + '" data-forma="' + f + '" class="' + (p.forma === f ? 'on' : '') + '" style="' + (p.forma === f ? 'background:var(--panel);box-shadow:var(--shadow);color:var(--text)' : '') + '">' + FORMAS_PILA[f].t + '</button>').join('') + '</div></div>' +
-      '<div class="row"><b class="tnum" data-vol="' + i + '"></b><button class="btn icon sm dan" data-quitarp="' + i + '" aria-label="Quitar">' + ICON.borrar + '</button></div></div>' +
-      '<div class="tramo" style="display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:14px;align-items:center"><div class="form" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' +
-      FORMAS_PILA[p.forma].campos.map(c => '<label class="f">' + c[1] + '<input type="number" step="0.01" min="0" inputmode="decimal" data-p="' + i + '" data-k="' + c[0] + '" value="' + esc(p[c[0]] === undefined ? '' : p[c[0]]) + '"></label>').join('') + '</div>' + figuraPila(p.forma) + '</div></div>').join('');
-    calcular();
-  };
-  const calcular = () => {
-    let tot = 0;
-    let ok = 0;
-    pilas.forEach((p, i) => {
-      const v = volumenPila(p);
-      const el = $('[data-vol="' + i + '"]');
-      if (el) el.textContent = v ? nf(v, 1) + ' m³' : '—';
-      if (v) { tot += v; ok++; }
-    });
-    $('#cRes').innerHTML = '<div><div class="eyebrow">Volumen total</div><b>' + nf(tot, 1) + ' m³</b></div><div><div class="eyebrow">≈ toneladas</div><b>' + nf(tot * densNodo[nodo], 0) + ' t</b></div>' +
-      '<div class="sub">' + ok + ' de ' + pilas.length + ' pilas completas</div><button class="btn pri right" id="cUsar"' + (tot > 0 ? '' : ' disabled') + '>' + ICON.der + 'Usar estos m³</button>';
-    $('#cUsar').onclick = () => {
-      tipo = 'Cubicación';
-      tipos();
-      unidad = 'm3';
-      pintarU();
-      $('#aV').value = Math.round(tot * 10) / 10;
-      $('#aO').value = 'Pilas: ' + pilas.filter(p => volumenPila(p)).map(p => p.nombre + ' ' + nf(volumenPila(p), 0) + ' m³').join(', ');
-      $('#aV').scrollIntoView({ behavior: 'smooth', block: 'center' });
-      $('#aV').classList.add('lleno');
-      resultado();
-    };
-    lsSet('tierra_pilas', pilas);
-  };
-  $('#cAdd').onclick = () => { pilas.push({ nombre: 'Pila ' + (pilas.length + 1), forma: 'cono' }); pintarPilas(); };
-  $('#cPilas').addEventListener('input', e => {
-    const el = e.target;
-    if (el.dataset.p === undefined || !el.dataset.k) return;
-    pilas[Number(el.dataset.p)][el.dataset.k] = el.value;
-    if (el.dataset.k !== 'nombre') calcular(); else lsSet('tierra_pilas', pilas);
-  });
-  $('#cPilas').addEventListener('click', e => {
-    const f = e.target.closest('[data-forma]');
-    if (f) { pilas[Number(f.dataset.p)].forma = f.dataset.forma; pintarPilas(); return; }
-    const q = e.target.closest('[data-quitarp]');
-    if (q) { pilas.splice(Number(q.dataset.quitarp), 1); if (!pilas.length) pilas.push({ nombre: 'Pila 1', forma: 'cono' }); pintarPilas(); }
-  });
-  pintarPilas();
-  $('#aG').onclick = async () => {
-    const v = num($('#aV').value);
-    if (!$('#aF').value || v === null) return toast('Fecha y cantidad requeridas', 'bad');
-    const t = Math.round(toT(v) * 10) / 10;
-    if (tipo !== 'Corrección' && t < 0) return toast('La cantidad no puede ser negativa', 'bad');
-    if (!$('#aO').value.trim()) { $('#aO').classList.add('inv'); return toast('Escribí el motivo del ajuste', 'bad'); }
-    const obs = [$('#aO').value.trim(), unidad === 'm3' ? nf(v, 0) + ' m³ × ' + nf(densNodo[nodo], 2) + ' t/m³' : ''].filter(Boolean).join(' · ');
-    const d = { fecha: $('#aF').value, nodo: nodo, tipo: tipo, toneladas: t, observaciones: obs };
-    try {
-      const rA = await escribir('guardarAjuste', d, 'Ajuste ' + d.nodo + ' ' + d.fecha);
-      avisarInforme(rA);
-      await cargarResumen(true);
-      toast(rA.pendiente ? rA.mensaje : 'Ajuste guardado', rA.pendiente ? 'info' : 'ok', 6000);
-      edAjustes(volver);
-    } catch (e) {
-      toast(e.message, 'bad');
-    }
-  };
-  app().onclick = async e => {
-    const be = e.target.closest('button[data-aed]');
-    if (be) { editarPorIdAdmin('Ajustes', be.dataset.aed, async () => { await cargarResumen(true); edAjustes(volver); }); return; }
-    const b = e.target.closest('button[data-ax]');
-    if (!b || !(await confirmar('Eliminar ajuste', '¿Eliminar este ajuste de stock?', 'Eliminar', true))) return;
-    try {
-      await escribir('eliminarAjuste', { id: b.dataset.ax }, 'Eliminar ajuste');
-      await cargarResumen(true);
-      edAjustes(volver);
-    } catch (er) {
-      toast(er.message, 'bad');
-    }
-  };
-}
+const TIPO_AJUSTE_TXT = { 'Ajuste': 'Ajuste', 'Cubicación': 'Ajuste (medición)', 'Stock inicial': 'Ajuste (stock inicial)', 'Corrección': 'Corrección' };
 
 const VB_TIPO = {
   vb: { ic: '✅', t: 'Visto bueno', cls: 'ok' },
@@ -1406,102 +1222,217 @@ const VB_TIPO = {
   aj: { ic: '📏', t: 'Ajuste', cls: 'info' }
 };
 
-function itemSeguimiento(x, nodo) {
+function itemSeguimiento(x) {
   const tp = VB_TIPO[x.tipo];
   const apr = x.apreciacion === 'mas' ? ' · parece haber más' : x.apreciacion === 'menos' ? ' · parece haber menos' : '';
-  const tit = x.tipo === 'aj' ? (TIPO_AJUSTE_TXT[x.ajTipo] || x.ajTipo) : tp.t + apr;
+  const tit = x.tipo === 'aj' ? (TIPO_AJUSTE_TXT[x.ajTipo] || x.ajTipo) + (x.ahoraPrev !== null && x.ahoraPrev !== undefined && x.stock !== null ? ' · ' + (x.stock - x.ahoraPrev >= 0 ? '+' : '') + nf(x.stock - x.ahoraPrev, 0) + ' t vs calculado' : '') : tp.t + apr;
   const val = x.tipo === 'aj' && x.corr !== null ? (x.corr >= 0 ? '+' : '') + nf(x.corr, 0) + ' t' : x.stock === null ? '–' : nf(x.stock, 0) + ' t';
   const deriva = x.deriva ? '<div class="vb-der">' + ICON.alerta + '<span>Hoy el cálculo al ' + fCorta(x.fecha) + ' da <b>' + nf(x.ahora, 0) + ' t</b> (' + (x.dif > 0 ? '+' : '') + nf(x.dif, 0) + ' t). Se cargaron o corrigieron datos de esa fecha o anteriores después del visto bueno.</span></div>' : '';
+  const acc = !esAdmin() ? '' : x.tipo === 'aj' ? '<div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn icon sm" data-aed="' + x.id + '" title="Corregir">✏️</button><button class="btn icon sm dan" data-ax="' + x.id + '" title="Eliminar">' + ICON.borrar + '</button></div>' : '<button class="btn icon sm dan" data-vbx="' + x.id + '" title="Eliminar">' + ICON.borrar + '</button>';
   return '<div class="vb-it ' + tp.cls + '"><span class="vb-ic">' + tp.ic + '</span><div class="vb-tx"><div class="row" style="justify-content:space-between;gap:8px"><b>' + esc(tit) + '</b><span class="tnum vb-v">' + val + '</span></div>' +
     '<div class="sub">' + esc(fMedia(x.fecha)) + (x.hora ? ' ' + esc(x.hora) : '') + ' · ' + esc(x.usuario || '') + (x.diasAnt !== null && x.diasAnt !== undefined ? ' · ' + (x.diasAnt === 0 ? 'mismo día que el anterior' : x.diasAnt + ' días después del anterior') : '') + '</div>' +
-    (x.nota ? '<div class="vb-nota">' + esc(x.nota) + '</div>' : '') + deriva + '</div>' +
-    (esAdmin() && x.tipo !== 'aj' ? '<button class="btn icon sm dan" data-vbx="' + x.id + '" title="Eliminar">' + ICON.borrar + '</button>' : '') + '</div>';
+    (x.nota ? '<div class="vb-nota">' + esc(x.nota) + '</div>' : '') + deriva + '</div>' + acc + '</div>';
 }
 
-function edVistoBueno(volver, nodoIni) {
-  let nodo = nodoIni || 'Playa';
-  let estado = 'conforme';
-  let apr = '';
+function htmlConosSilo(g, alt) {
+  const filas = [['c1', 'Cono 1', g.h1], ['c2', 'Cono 2', g.h23], ['c3', 'Cono 3', g.h23]].concat(g.inter ? [['ci', 'Intermedio (entre 2 y 3)', g.h23]] : []);
+  return '<div class="conos">' + filas.map(f => '<div class="cono-f"><span class="cn">' + f[1] + '</span><label class="ch"><input type="number" step="0.1" min="0" max="' + f[2] + '" inputmode="decimal" data-cono="' + f[0] + '" value="' + (alt[f[0]] === undefined || alt[f[0]] === null ? '' : alt[f[0]]) + '" placeholder="alto m"><small>máx ' + nf(f[2], 1) + ' m</small></label>' +
+    '<button type="button" class="btn ghost sm" data-lleno="' + f[0] + '" data-h="' + f[2] + '">lleno</button><button type="button" class="btn ghost sm" data-vacio="' + f[0] + '">vacío</button><span class="cv tnum" data-cv="' + f[0] + '"></span></div>').join('') + '</div>';
+}
+
+function calcConosSilo(g, alt) {
+  const full = volConos(g, alt);
+  const sinI = g.inter ? volConos(Object.assign({}, g, { inter: false }), alt) : full;
+  const sol = h => full.solo(Math.max(0, h || 0));
+  return {
+    total: full.total,
+    cono: { c1: full.v1, c2: sol(Math.min(alt.c2 || 0, g.h23)), c3: sol(Math.min(alt.c3 || 0, g.h23)), ci: full.total - sinI.total }
+  };
+}
+
+function edControlStock(volver, nodoIni) {
+  let nodo = nodoIni === 'Silo' ? 'Silo' : 'Playa';
+  let modo = 'vb';
+  let unidad = lsGet('tierra_ajuste_unidad', 't');
+  let alt = lsGet('tierra_conos_alt', {}) || {};
   const dVB = num(par('DIAS_VISTO_BUENO', 7)) || 7;
-  app().innerHTML = '<div class="vista"><div class="hero"><div class="row">' + volver + '<div><div class="eyebrow">Carga de datos · Molienda</div><h1>Visto bueno de stock</h1><p class="sub">Confirmá que el stock calculado coincide con lo que ves. No cambia el stock: deja registrado el control.</p></div></div>' +
-    '<div class="row"><div id="vbN"></div><a class="btn" href="#/cargar/ajustes">' + ICON.ajuste + 'Medir y ajustar</a></div></div><div id="vbCuerpo"></div></div>';
-  segmento($('#vbN'), [['Playa', 'Playa'], ['Silo', 'Silo']], nodo, k => { nodo = k; pintar(); }, true);
+  app().innerHTML = '<div class="vista"><div class="hero"><div class="row">' + volver + '<div><div class="eyebrow">Carga de datos · Molienda</div><h1>Control de stock</h1><p class="sub">Compará el stock calculado con lo que ves. Si coincide, dá el visto bueno; si no, cargá lo que hay y queda ajustado.</p></div></div>' +
+    '<div class="row"><div id="csN"></div>' + botonInforme('cubicacion', { fecha: hoy() }, 'Informe') + '</div></div><div id="csCuerpo"></div></div>';
+  enlazarInformes(app());
+  segmento($('#csN'), [['Playa', 'Playa'], ['Silo', 'Silo']], nodo, k => { nodo = k; pintar(); }, true);
   const pintar = () => {
     const sg = seguimientoStock(nodo);
-    const dens = nodo === 'Silo' ? (num(par('DENSIDAD_SILO', '')) || calcBalance(addDias(hoy(), -30), hoy()).densidad) : calcBalance(addDias(hoy(), -30), hoy()).densidad;
+    const bal = calcBalance(addDias(hoy(), -30), hoy());
+    const g = geoSiloPar(bal.densidad);
+    const dens = nodo === 'Silo' ? g.dens : bal.densidad;
     const ult = sg.ultCtrl;
     const semCls = sg.pendiente ? 'bad' : sg.dias === null ? 'bad' : sg.derivas.length ? 'warn' : sg.dias <= dVB ? 'ok' : sg.dias <= dVB * 2 ? 'warn' : 'bad';
-    const avisos = (sg.pendiente ? '<div class="alert warn">' + ICON.alerta + '<div><b>Stock observado el ' + fCorta(sg.pendiente.fecha) + ' sin resolver.</b> ' + esc(sg.pendiente.nota.replace(/[.\s]+$/, '')) + '. Medí ' + (nodo === 'Playa' ? 'la playa' : 'el silo') + ' y cargá un ajuste, o dá el visto bueno si ya coincide.</div></div>' : '') +
+    const lugar = nodo === 'Playa' ? 'la playa' : 'el silo';
+    const avisos = (sg.pendiente ? '<div class="alert warn">' + ICON.alerta + '<div><b>Stock observado el ' + fCorta(sg.pendiente.fecha) + ' sin resolver.</b> ' + esc(String(sg.pendiente.nota || '').replace(/[.\s]+$/, '')) + '. Medí ' + lugar + ' y cargá el ajuste, o dá el visto bueno si ya coincide.</div></div>' : '') +
       (sg.derivas.length ? '<div class="alert warn">' + ICON.alerta + '<div><b>' + sg.derivas.length + ' visto' + (sg.derivas.length > 1 ? 's' : '') + ' bueno' + (sg.derivas.length > 1 ? 's' : '') + ' con el stock cambiado después.</b> Se cargaron o corrigieron datos de fechas ya controladas. Revisalo en el seguimiento.</div></div>' : '');
-    $('#vbCuerpo').innerHTML = avisos + '<div class="grid g-21" style="align-items:start"><div class="card"><div class="card-h"><div class="t"><h3>¿Coincide con lo que ves en ' + (nodo === 'Playa' ? 'la playa' : 'el silo') + '?</h3><div class="sub">Mirá el acopio y compará con el stock calculado.</div></div></div>' +
-      '<div class="form"><label class="f">Stock al cierre del<input type="date" id="vbF" value="' + hoy() + '" max="' + hoy() + '"></label><label class="f">Hora<input type="time" id="vbH" value="' + new Date().toTimeString().slice(0, 5) + '"></label></div>' +
-      '<div id="vbStock" class="mt"></div>' +
-      '<div class="vb-ops mt"><button type="button" class="vb-op ok" data-e="conforme"><span>✅</span><b>Coincide</b><small>doy el visto bueno</small></button><button type="button" class="vb-op warn" data-e="observado"><span>⚠️</span><b>No coincide</b><small>registro la diferencia</small></button><a class="vb-op info" href="#/cargar/ajustes"><span>📏</span><b>Medir y ajustar</b><small>cargo lo que hay</small></a></div>' +
-      '<div id="vbObs" class="mt" hidden><label class="f">¿Qué ves?<div id="vbA"></div></label></div>' +
-      '<label class="f full mt">Comentario <span id="vbReq">(opcional)</span><textarea id="vbNota" rows="2" placeholder="Ej.: el acopio del sector norte se ve más bajo"></textarea></label>' +
-      '<div class="row mt"><button class="btn pri" id="vbG">' + ICON.ok + 'Registrar visto bueno</button></div></div>' +
-      '<div class="col" style="gap:16px"><div class="card"><div class="card-h"><div class="t"><h3>Control del stock</h3><div class="sub">' + nodo + '</div></div><span class="semaforo ' + semCls + '"></span></div><div class="vb-kpis">' +
-      '<div><span class="l">Último control</span><b>' + (ult ? (ult.tipo === 'vb' ? '✅ ' : '📏 ') + fCorta(ult.fecha) : 'sin controles') + '</b><small>' + (ult ? 'hace ' + sg.dias + ' día' + (sg.dias === 1 ? '' : 's') + ' · se espera cada ' + dVB : 'dá el primer visto bueno') + '</small></div>' +
+    $('#csCuerpo').innerHTML = avisos + '<div class="grid g-21" style="align-items:start"><div class="card"><div class="card-h"><div class="t"><h3>¿Coincide con lo que ves en ' + lugar + '?</h3><div class="sub">Mirá el acopio y compará con el stock calculado.</div></div></div>' +
+      '<div class="form"><label class="f">Fecha<input type="date" id="csF" value="' + hoy() + '" max="' + hoy() + '"></label><label class="f">Hora<input type="time" id="csH" value="' + new Date().toTimeString().slice(0, 5) + '"></label></div>' +
+      '<div id="csStock" class="mt"></div>' +
+      '<div class="vb-ops dos mt"><button type="button" class="vb-op ok" data-m="vb"><span>✅</span><b>Coincide</b><small>doy el visto bueno</small></button><button type="button" class="vb-op info" data-m="aj"><span>📏</span><b>No coincide</b><small>cargo lo que hay (ajuste)</small></button></div>' +
+      '<div id="csAj" class="mt" hidden><div class="form"><label class="f">Cantidad que hay<div class="row" style="gap:8px;flex-wrap:nowrap"><input type="number" step="0.1" min="0" id="csV" inputmode="decimal" style="flex:1"><span class="unid-tog" id="csU"><button type="button" data-u="t">t</button><button type="button" data-u="m3">m³</button></span></div></label></div>' +
+      (nodo === 'Silo' ? '<div class="calc-conos mt"><div class="row" style="justify-content:space-between"><b>🧮 Calculadora rápida por conos</b>' + (esAdmin() || puede('ajustes') ? '<button type="button" class="btn ghost sm" data-cap>Capacidad y geometría</button>' : '') + '</div>' +
+        '<p class="sub">Ingresá el alto de cada cono (vacío = sin tierra). Ángulo ' + nf(g.ang, 1) + '° · ' + nf(g.dens, 2) + ' t/m³.</p>' + htmlConosSilo(g, alt) + '<div class="row mt" id="cnRes"></div></div>' : '') +
+      '<div id="csRes"></div></div>' +
+      '<label class="f full mt">Observación (opcional)<textarea id="csO" rows="2" placeholder="Ej.: medido con cinta; sector norte más bajo"></textarea></label>' +
+      '<div class="row mt"><button class="btn pri" id="csG"></button></div></div>' +
+      '<div class="col" style="gap:16px"><div id="csSol"></div><div class="card"><div class="card-h"><div class="t"><h3>Control del stock</h3><div class="sub">' + nodo + '</div></div><span class="semaforo ' + semCls + '"></span></div><div class="vb-kpis">' +
+      '<div><span class="l">Último control</span><b>' + (ult ? (ult.tipo === 'vb' ? '✅ ' : '📏 ') + fCorta(ult.fecha) : 'sin controles') + '</b><small>' + (ult ? 'hace ' + sg.dias + ' día' + (sg.dias === 1 ? '' : 's') + ' · se espera cada ' + dVB : 'cargá el primer ajuste') + '</small></div>' +
       '<div><span class="l">Desde ese control</span><b class="tnum">+' + nf(sg.entro, 0) + ' / −' + nf(sg.salio, 0) + ' t</b><small>entró / salió</small></div>' +
-      '<div><span class="l">Vistos buenos 30 días</span><b class="tnum">' + sg.vb30 + '</b><small>' + sg.items.filter(x => x.tipo === 'obs' && difDias(x.fecha, hoy()) <= 30).length + ' observados</small></div></div>' +
-      '<div class="chart" style="height:190px"><canvas id="vbCh"></canvas></div></div>' +
-      '<div class="card"><div class="card-h"><div class="t"><h3>Seguimiento</h3><div class="sub">Vistos buenos, observaciones y ajustes</div></div></div><div class="vb-lista">' +
-      (sg.items.length ? sg.items.slice(0, 40).map(x => itemSeguimiento(x, nodo)).join('') : vacio('Todavía no hay controles de stock.')) + '</div></div></div></div>';
+      '<div><span class="l">Controles 30 días</span><b class="tnum">' + sg.items.filter(x => x.tipo !== 'obs' && difDias(x.fecha, hoy()) <= 30).length + '</b><small>' + sg.vb30 + ' vistos buenos</small></div></div>' +
+      '<div class="chart" style="height:190px"><canvas id="csCh"></canvas></div></div>' +
+      '<div class="card"><div class="card-h"><div class="t"><h3>Seguimiento</h3><div class="sub">Vistos buenos y ajustes</div></div></div><div class="vb-lista">' +
+      (sg.items.length ? sg.items.slice(0, 40).map(itemSeguimiento).join('') : vacio('Todavía no hay controles de stock.')) + '</div></div></div></div>';
+    misSolicitudes($('#csSol'), 'ajusteStock');
     const b60 = calcBalance(addDias(hoy(), -60), hoy());
     const key = nodo === 'Playa' ? 'stockPlaya' : 'stockSilo';
     const ser = b60.serie;
-    const pto = t => ser.map((s, i) => { const nx = ser[i + 1]; const x = sg.items.find(it => it.tipo === t && it.fecha >= s.fecha && (!nx || it.fecha < nx.fecha)); return x ? (x.stock !== null ? x.stock : s[key]) : null; });
-    grafico('vbCh', 'line', ser.map(s => fCorta(s.fecha)), [
-      { label: 'Stock calculado t', data: ser.map(s => s[key]), borderColor: cssVar('--s1'), backgroundColor: 'transparent', spanGaps: true },
+    const pto = t => ser.map((x, i) => { const nx = ser[i + 1]; const it = sg.items.find(y => y.tipo === t && y.fecha >= x.fecha && (!nx || y.fecha < nx.fecha)); return it ? (it.stock !== null ? it.stock : x[key]) : null; });
+    grafico('csCh', 'line', ser.map(x => fCorta(x.fecha)), [
+      { label: 'Stock calculado t', data: ser.map(x => x[key]), borderColor: cssVar('--s1'), backgroundColor: 'transparent', spanGaps: true },
       { label: 'Visto bueno', data: pto('vb'), showLine: false, pointRadius: 6, pointStyle: 'circle', borderColor: cssVar('--ok'), backgroundColor: cssVar('--ok') },
-      { label: 'Observado', data: pto('obs'), showLine: false, pointRadius: 7, pointStyle: 'triangle', borderColor: cssVar('--warn'), backgroundColor: cssVar('--warn') },
       { label: 'Ajuste', data: pto('aj'), showLine: false, pointRadius: 6, pointStyle: 'rectRot', borderColor: cssVar('--info'), backgroundColor: cssVar('--info') }
     ]);
-    const stockEl = () => {
-      const f = $('#vbF').value || hoy();
-      const v = sg.stockAl(f);
-      const bal = calcBalance(addDias(hoy(), -30), hoy());
-      const max = nodo === 'Playa' ? bal.maxPlaya : bal.maxSilo;
+    const maxN = nodo === 'Playa' ? bal.maxPlaya : bal.maxSilo;
+    const stockCalc = () => {
+      const f = $('#csF').value || hoy();
+      return modo === 'aj' ? sg.stockAl(addDias(f, -1)) : sg.stockAl(f);
+    };
+    const toT = v => v === null ? null : unidad === 't' ? v : v * dens;
+    const pintarU = () => $$('#csU button').forEach(b => b.classList.toggle('on', b.dataset.u === unidad));
+    const pintarStock = () => {
+      const f = $('#csF').value || hoy();
+      const v = stockCalc();
       const ok = v !== null && v >= 0;
-      $('#vbStock').innerHTML = ok ? '<div class="vb-stock"><div><span class="eyebrow">Stock calculado ' + (f === hoy() ? 'hasta ahora' : 'al cierre del ' + fCorta(f)) + '</span><div class="vb-big tnum">' + nf(v, 0) + '<small> t</small></div><div class="sub">≈ ' + nf(v / dens, 0) + ' m³ · ≈ ' + nf(v / dens / (bal.m3Palada || 3), 0) + ' paladas</div>' +
-        '<div class="vb-barra"><i style="width:' + Math.min(100, Math.max(2, v / (max || 1) * 100)) + '%"></i></div><div class="sub">' + nf(v / (max || 1) * 100, 0) + ' % del máximo (' + nf(max, 0) + ' t)</div></div>' +
-        (ult ? '<div class="vb-desde"><span class="eyebrow">Desde el último control</span><b>' + fCorta(ult.fecha) + '</b><span class="in">+ ' + nf(sg.entro, 0) + ' t entró</span><span class="out">− ' + nf(sg.salio, 0) + ' t salió</span></div>' : '') + '</div>' +
-        (f === hoy() ? '<p class="sub mt">Incluye lo cargado hasta ahora. Si faltan turnos o pesajes de hoy, elegí ayer.</p>' : '')
-        : '<div class="alert bad">' + ICON.alerta + '<div>No hay stock calculado para esa fecha. <a href="#/cargar/ajustes"><b>Cargá un ajuste</b></a> para fijar el punto de partida.</div></div>';
-      $('#vbG').disabled = !ok;
+      const tit = modo === 'aj' ? 'Stock calculado al inicio del ' + fCorta(f) : 'Stock calculado ' + (f === hoy() ? 'hasta ahora' : 'al cierre del ' + fCorta(f));
+      $('#csStock').innerHTML = ok ? '<div class="vb-stock"><div><span class="eyebrow">' + tit + '</span><div class="vb-big tnum">' + nf(v, 0) + '<small> t</small></div><div class="sub">≈ ' + nf(v / dens, 0) + ' m³ · ≈ ' + nf(v / dens / (bal.m3Palada || 3), 0) + ' paladas</div>' +
+        '<div class="vb-barra"><i style="width:' + Math.min(100, Math.max(2, v / (maxN || 1) * 100)) + '%"></i></div><div class="sub">' + nf(v / (maxN || 1) * 100, 0) + ' % del máximo (' + nf(maxN, 0) + ' t)</div></div>' +
+        (ult ? '<div class="vb-desde"><span class="eyebrow">Desde el último control</span><b>' + fCorta(ult.fecha) + '</b><span class="in">+ ' + nf(sg.entro, 0) + ' t entró</span><span class="out">− ' + nf(sg.salio, 0) + ' t salió</span></div>' : '') + '</div>'
+        : '<div class="alert ' + (modo === 'aj' ? 'info' : 'bad') + '">' + ICON.infoI + '<div>No hay stock calculado para esa fecha.' + (modo === 'aj' ? ' Este ajuste fija el punto de partida.' : ' Elegí «No coincide» y cargá lo que hay para fijar el punto de partida.') + '</div></div>';
       return ok ? v : null;
     };
-    const pintarEstado = () => {
-      $$('.vb-op[data-e]').forEach(b => b.classList.toggle('on', b.dataset.e === estado));
-      $('#vbObs').hidden = estado !== 'observado';
-      $('#vbReq').textContent = estado === 'observado' ? '(obligatorio)' : '(opcional)';
-      $('#vbG').innerHTML = estado === 'observado' ? ICON.alerta + 'Registrar diferencia' : ICON.ok + 'Registrar visto bueno';
-      $('#vbG').classList.toggle('dan', estado === 'observado');
+    const resultado = () => {
+      const v = num($('#csV').value);
+      const el = $('#csRes');
+      if (v === null) { el.innerHTML = '<p class="sub mt">Densidad usada: ' + nf(dens, 2) + ' t/m³' + (nodo === 'Silo' ? ' (tierra molida)' : ' (t por palada ÷ ' + nf(bal.m3Palada) + ' m³ del balde)') + '. El ajuste fija el stock al inicio del día elegido; lo que entra y sale ese día se suma después.</p>'; return; }
+      const t = toT(v);
+      const teo = stockCalc();
+      const tol = num(par('TOLERANCIA_INVENTARIO', 10)) || 10;
+      let c3 = '<div><div class="l">Calculado</div><div class="v">sin dato</div><div class="s">este ajuste fija el punto de partida</div></div>';
+      let nota = 'Desde esta fecha la app suma lo que entra y resta lo que se consume. Los días anteriores se reconstruyen hacia atrás.';
+      if (teo !== null) {
+        const dif = t - teo;
+        const pct = teo ? dif / Math.abs(teo) * 100 : null;
+        const fuera = pct !== null && Math.abs(pct) > tol;
+        c3 = '<div class="' + (fuera ? 'bad' : '') + '"><div class="l">Diferencia con lo calculado</div><div class="v">' + (dif >= 0 ? '+' : '') + nf(dif, 0) + ' t</div><div class="s">calculado ' + nf(teo, 0) + ' t' + (pct !== null ? ' · ' + nf(pct, 1) + ' %' : '') + '</div></div>';
+        nota = fuera ? (dif < 0 ? 'Hay menos tierra que lo calculado: puede que se consuma más de lo que se registra o falten salidas.' : 'Hay más tierra que lo calculado: pueden faltar ingresos registrados o el t/palada está alto.') : 'Dentro de lo esperable (±' + tol + ' %): podrías dar el visto bueno en lugar de ajustar.';
+      }
+      el.innerHTML = '<div class="ajuste-res mt"><div><div class="l">Toneladas</div><div class="v">' + nf(t, 0) + ' t</div><div class="s">' + (unidad === 'm3' ? 'convertido' : 'cargado') + '</div></div><div><div class="l">Metros cúbicos</div><div class="v">≈ ' + nf(t / dens, 0) + ' m³</div><div class="s">' + nf(dens, 2) + ' t/m³</div></div>' + c3 + '</div><p class="sub mt">' + nota + '</p>';
     };
-    segmento($('#vbA'), [['mas', 'Parece haber más'], ['menos', 'Parece haber menos'], ['', 'No sé']], apr, k => { apr = k; }, true);
-    $$('.vb-op[data-e]').forEach(b => { b.onclick = () => { estado = b.dataset.e; pintarEstado(); }; });
-    $('#vbF').onchange = stockEl;
-    stockEl();
-    pintarEstado();
-    $('#vbG').onclick = async () => {
-      const v = stockEl();
-      if (v === null) return;
-      const nota = $('#vbNota').value.trim();
-      if (estado === 'observado' && !nota) { $('#vbNota').classList.add('inv'); return toast('Contá qué diferencia ves', 'bad'); }
+    const conos = () => {
+      if (nodo !== 'Silo') return null;
+      $$('[data-cono]').forEach(i => { alt[i.dataset.cono] = num(i.value); });
+      lsSet('tierra_conos_alt', alt);
+      const r = calcConosSilo(g, alt);
+      Object.keys(r.cono).forEach(k => { const el = $('[data-cv="' + k + '"]'); if (el) el.textContent = r.cono[k] > 0 ? (k === 'ci' ? '+ ' : '') + nf(r.cono[k], 0) + ' m³ ≈ ' + nf(r.cono[k] * g.dens, 0) + ' t' : '—'; });
+      $('#cnRes').innerHTML = '<div><span class="eyebrow">Total silo</span><b class="tnum">' + nf(r.total, 0) + ' m³ ≈ ' + nf(r.total * g.dens, 0) + ' t</b></div><button type="button" class="btn sm right" id="cnUsar"' + (r.total > 0 ? '' : ' disabled') + '>' + ICON.der + 'Usar este valor</button>';
+      $('#cnUsar').onclick = () => {
+        unidad = 'm3';
+        pintarU();
+        $('#csV').value = Math.round(r.total);
+        $('#csV').classList.add('lleno');
+        resultado();
+      };
+      return r;
+    };
+    const detalleConos = () => {
+      if (nodo !== 'Silo') return '';
+      const nm = { c1: '1', c2: '2', c3: '3', ci: 'int.' };
+      const l = Object.keys(nm).filter(k => alt[k]).map(k => nm[k] + '=' + nf(alt[k], 1) + ' m');
+      return l.length ? 'Conos: ' + l.join(', ') : '';
+    };
+    const pintarModo = () => {
+      $$('.vb-op[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === modo));
+      $('#csAj').hidden = modo !== 'aj';
+      $('#csG').innerHTML = modo === 'aj' ? ICON.guardar + 'Guardar ajuste' : ICON.ok + 'Dar visto bueno';
+      $('#csG').disabled = modo === 'vb' && pintarStock() === null;
+      if (modo === 'aj') pintarStock();
+      resultado();
+    };
+    $$('.vb-op[data-m]').forEach(b => { b.onclick = () => { modo = b.dataset.m; pintarModo(); }; });
+    $('#csF').onchange = () => { pintarModo(); };
+    $('#csV').addEventListener('input', resultado);
+    pintarU();
+    $('#csU').onclick = e => {
+      const b = e.target.closest('[data-u]');
+      if (!b || b.dataset.u === unidad) return;
+      const v = num($('#csV').value);
+      if (v !== null) $('#csV').value = Math.round((b.dataset.u === 'm3' ? v / dens : v * dens) * 10) / 10;
+      unidad = b.dataset.u;
+      lsSet('tierra_ajuste_unidad', unidad);
+      pintarU();
+      resultado();
+    };
+    if (nodo === 'Silo') {
+      $('.calc-conos').addEventListener('input', e => { if (e.target.dataset.cono) conos(); });
+      $('.calc-conos').addEventListener('click', e => {
+        const l = e.target.closest('[data-lleno]');
+        const v = e.target.closest('[data-vacio]');
+        if (l) $('[data-cono="' + l.dataset.lleno + '"]').value = l.dataset.h;
+        if (v) $('[data-cono="' + v.dataset.vacio + '"]').value = '';
+        if (l || v) conos();
+      });
+      conos();
+    }
+    pintarModo();
+    $('#csG').onclick = async () => {
+      const f = $('#csF').value || hoy();
+      const obs = $('#csO').value.trim();
+      if (modo === 'vb') {
+        const v = pintarStock();
+        if (v === null) return toast('No hay stock calculado: cargá un ajuste', 'bad');
+        try {
+          await escribir('guardarVistoBueno', { fecha: f, hora: $('#csH').value, nodo: nodo, estado: 'conforme', stock: Math.round(v * 10) / 10, m3: Math.round(v / dens), apreciacion: '', nota: obs }, 'Visto bueno ' + nodo);
+          await cargarResumen(true);
+          toast('Visto bueno registrado', 'ok');
+          pintar();
+        } catch (e) {
+          toast(e.message, 'bad');
+        }
+        return;
+      }
+      const v = num($('#csV').value);
+      if (v === null) { $('#csV').classList.add('inv'); return toast('Cargá la cantidad que hay', 'bad'); }
+      if (v < 0) return toast('La cantidad no puede ser negativa', 'bad');
+      const t = Math.round(toT(v) * 10) / 10;
+      const det = detalleConos();
+      const d = { fecha: f, nodo: nodo, tipo: 'Ajuste', toneladas: t, unidad: unidad, cantidad: v, detalle: unidad === 'm3' ? nf(v, 0) + ' m³ × ' + nf(dens, 2) + ' t/m³' + (det ? ' · ' + det : '') : det, observaciones: obs };
       try {
-        await escribir('guardarVistoBueno', { fecha: $('#vbF').value || hoy(), hora: $('#vbH').value, nodo: nodo, estado: estado, stock: Math.round(v * 10) / 10, m3: Math.round(v / dens), apreciacion: apr, nota: nota }, (estado === 'conforme' ? 'Visto bueno ' : 'Observación ') + nodo);
+        const rA = await escribir('guardarAjuste', d, 'Ajuste ' + nodo + ' ' + f);
+        avisarInforme(rA);
         await cargarResumen(true);
-        toast(estado === 'conforme' ? 'Visto bueno registrado' : 'Diferencia registrada', 'ok');
-        estado = 'conforme';
-        apr = '';
+        toast(rA.pendiente ? rA.mensaje : 'Ajuste guardado', rA.pendiente ? 'info' : 'ok', 6000);
+        modo = 'vb';
         pintar();
       } catch (e) {
         toast(e.message, 'bad');
       }
     };
-    $('#vbCuerpo').onclick = async e => {
+    $('#csCuerpo').onclick = async e => {
+      const be = e.target.closest('button[data-aed]');
+      if (be) { editarPorIdAdmin('Ajustes', be.dataset.aed, async () => { await cargarResumen(true); pintar(); }); return; }
+      const bx = e.target.closest('button[data-ax]');
+      if (bx) {
+        if (!(await confirmar('Eliminar ajuste', '¿Eliminar este ajuste de stock?', 'Eliminar', true))) return;
+        try { await escribir('eliminarAjuste', { id: bx.dataset.ax }, 'Eliminar ajuste'); await cargarResumen(true); pintar(); } catch (er) { toast(er.message, 'bad'); }
+        return;
+      }
       const b = e.target.closest('[data-vbx]');
-      if (!b || !(await confirmar('Eliminar', '¿Eliminar este control de stock?', 'Eliminar', true))) return;
+      if (!b || !(await confirmar('Eliminar', '¿Eliminar este visto bueno?', 'Eliminar', true))) return;
       try {
         await escribir('eliminarVistoBueno', { id: b.dataset.vbx }, 'Eliminar visto bueno');
         await cargarResumen(true);

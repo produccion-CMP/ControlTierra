@@ -675,7 +675,7 @@ function stockValidado(fechas, entra, sale, ajustes) {
     (aj[f] || []).forEach(a => {
       const t = a.toneladas || 0;
       if (a.tipo === 'Corrección') { if (s !== null) s += t; return; }
-      if (a.tipo === 'Cubicación' && i > i0) med.push({ fecha: f, medido: t, teorico: s, dif: s === null ? null : t - s, pct: s ? (t - s) / Math.abs(s) : null, obs: a.observaciones || '' });
+      if ((a.tipo === 'Cubicación' || a.tipo === 'Ajuste') && i > i0) med.push({ fecha: f, medido: t, teorico: s, dif: s === null ? null : t - s, pct: s ? (t - s) / Math.abs(s) : null, obs: a.observaciones || '' });
       if (base0 === null) base0 = t;
       s = t;
       invalidoDesde = null;
@@ -724,15 +724,17 @@ function calcBalance(desde, hasta) {
   const tR = sum(R, d => d.molT);
   const pR = sum(R, d => d.molPalConT);
   const fMol = pR > 0 ? tR / pR : fMolHist;
-  const fSilo = num(par('F_SILO', '')) || fMolHist;
   const ajustes = S.resumen.ajustes || [];
   const mapD = {};
   D.forEach(d => { mapD[d.fecha] = d; });
   const fechas = Array.from(new Set(D.map(d => d.fecha).concat(ajustes.map(a => a.fecha)))).sort();
   const g = f => mapD[f] || {};
+  const fSiloD = factorSiloDiario(D, fechas, fMolHist);
+  const fSiloF = f => fSiloD[f] || fMolHist;
+  const fSilo = fSiloF(hasta);
   const consumoDe = f => (g(f).molT || 0) + ((g(f).molPal || 0) - (g(f).molPalConT || 0)) * fMolHist;
   const ingresoDe = f => (g(f).ingresoT || 0) + (g(f).ingresoEst || 0) - (excl ? (g(f).rechT || 0) : 0);
-  const siloOutDe = f => (g(f).siloPal || 0) * fSilo;
+  const siloOutDe = f => (g(f).siloPal || 0) * fSiloF(f);
   const salidaDe = f => g(f).salidaT || 0;
   const P = stockValidado(fechas, ingresoDe, f => consumoDe(f) + salidaDe(f), ajustes.filter(a => a.nodo === 'Playa'));
   const Si = stockValidado(fechas, consumoDe, siloOutDe, ajustes.filter(a => a.nodo === 'Silo'));
@@ -740,7 +742,7 @@ function calcBalance(desde, hasta) {
     const d = g(f);
     return {
       fecha: f, ingreso: (d.ingresoT || 0) + (d.ingresoEst || 0), ingresoBal: d.ingresoT || 0, ingresoEst: d.ingresoEst || 0, rech: d.rechT || 0, ingresoPlaya: ingresoDe(f), tickets: d.tickets || 0, consumo: consumoDe(f), salida: salidaDe(f), molPal: d.molPal || 0, siloOut: siloOutDe(f), siloPal: d.siloPal || 0,
-      stockPlaya: P.v[i], estPlaya: P.est[i], stockSilo: Si.v[i], estSilo: Si.est[i],
+      stockPlaya: P.v[i], estPlaya: P.est[i], stockSilo: Si.v[i], estSilo: Si.est[i], fSilo: fSiloF(f),
       tCamion: d.tickets ? d.ingresoT / d.tickets : null, fMol: d.molPalConT > 0 ? d.molT / d.molPalConT : null, litros: d.litros || 0,
       estimado: (d.molPal || 0) > (d.molPalConT || 0)
     };
@@ -761,7 +763,7 @@ function calcBalance(desde, hasta) {
   const den = densidadTierra(pH > 0 ? fMolHist : null);
   const cub = P.med.map(x => Object.assign({ nodo: 'Playa' }, x)).concat(Si.med.map(x => Object.assign({ nodo: 'Silo' }, x))).sort((a, b) => a.fecha < b.fecha ? -1 : 1);
   return {
-    fTeo: fTeo, fMol: fMol, fMolHist: fMolHist, fSilo: fSilo, serie: enR, excluyeRechazos: excl, m3Palada: den.m3, densidad: den.dens,
+    fTeo: fTeo, fMol: fMol, fMolHist: fMolHist, fSilo: fSilo, fSiloDe: fSiloF, serie: enR, excluyeRechazos: excl, m3Palada: den.m3, densidad: den.dens,
     stockPlaya: stockPlaya, stockSilo: stockSilo, estPlaya: ult ? ult.estPlaya : 'sin', estSilo: ult ? ult.estSilo : 'sin',
     inicioPlaya: P.inicio, inicioSilo: Si.inicio, playaInvalidaDesde: P.invalidoDesde, siloInvalidoDesde: Si.invalidoDesde,
     maxPlaya: maxP, maxSilo: maxS, capPlaya: capP, capSilo: capS,
@@ -796,7 +798,7 @@ function seguimientoStock(nodo) {
     const st = num(v.stock);
     const dif = cerrado && ahora !== null && st !== null ? ahora - st : null;
     return { tipo: v.estado === 'conforme' ? 'vb' : 'obs', fecha: v.fecha, hora: v.hora || '', stock: st, ahora: ahora, dif: dif, deriva: dif !== null && Math.abs(dif) > Math.max(minT, Math.abs(st) * tol), cerrado: cerrado, usuario: v.usuario, nota: v.nota || '', apreciacion: v.apreciacion || '', id: v.id };
-  }).concat(aj.map(a => ({ tipo: 'aj', ajTipo: a.tipo, fecha: a.fecha, hora: '', stock: a.tipo === 'Corrección' ? null : num(a.toneladas), corr: a.tipo === 'Corrección' ? num(a.toneladas) : null, ahora: stockAl(a.fecha), usuario: a.usuario, nota: a.observaciones || '', id: a.id })));
+  }).concat(aj.map(a => ({ id: a.id, tipo: 'aj', ajTipo: a.tipo, fecha: a.fecha, hora: '', stock: a.tipo === 'Corrección' ? null : num(a.toneladas), corr: a.tipo === 'Corrección' ? num(a.toneladas) : null, ahora: stockAl(a.fecha), usuario: a.usuario, nota: a.observaciones || '', id: a.id })));
   const clave = x => x.fecha + (x.hora || '99:99');
   items.sort((a, b) => clave(a) < clave(b) ? 1 : -1);
   items.forEach((x, i) => { const p = items[i + 1]; x.diasAnt = p ? difDias(p.fecha, x.fecha) : null; });
@@ -918,12 +920,16 @@ function conciliar(datos) {
   pes.forEach(p => { const x = di(p.fecha); x.tickets++; x.neto += p.neto || 0; });
   pares.forEach(pr => { di(pr.v.fecha).pares++; });
   const ciclos = viajes.filter(v => v.horaCarga && v.horaDescarga).map(v => ({ v: v, min: dur(v.horaCarga, v.horaDescarga) * 60 }));
+  const ciclosOrigen = statsCiclos(ciclos, v => v.origen || '(sin origen)');
+  const prevCO = lsGet('tierra_ciclos_origen', {}) || {};
+  Object.keys(ciclosOrigen).forEach(o => { if (ciclosOrigen[o].propio || !prevCO[o]) prevCO[o] = { med: ciclosOrigen[o].med, lim: ciclosOrigen[o].lim, n: ciclosOrigen[o].n }; });
+  lsSet('tierra_ciclos_origen', prevCO);
   const ultPes = {};
   pes.forEach(p => { const m = minDe(p.hora); if (m !== null && (ultPes[p.fecha] === undefined || m > ultPes[p.fecha])) ultPes[p.fecha] = m; });
   const sinT = viajes.filter((_, i) => !uV.has(i));
   const despues = v => ultPes[v.fecha] === undefined || (minDe(v.horaDescarga || v.horaCarga) || 0) > ultPes[v.fecha] + 30;
   return {
-    viajesTot: viajesTot, viajes: viajes, pes: pes, pares: pares, ciclos: ciclos, ultPes: ultPes,
+    viajesTot: viajesTot, viajes: viajes, pes: pes, pares: pares, ciclos: ciclos, ciclosOrigen: ciclosOrigen, ultPes: ultPes,
     sinTicket: sinT.filter(v => !despues(v)), sinTicketFuera: sinT.filter(despues), sinViaje: pes.filter((_, i) => !uP.has(i)),
     atipicos: atipicos, diario: Object.keys(dias).sort().map(k => dias[k]), ignoradosV: ignV, ignoradosP: ignP, ticketsMal: tkMal
   };
@@ -988,10 +994,76 @@ function statsCantera(R) {
   return { maqs: Object.keys(M).map(k => M[k]).sort((a, b) => b.pal - a.pal || b.hHor - a.hHor), ops: ops, causas: causas };
 }
 
+function diasNoLaborables() {
+  return String(par('DIAS_NO_LABORABLES', '0')).split(/[,; ]+/).map(Number).filter(n => n >= 0 && n <= 6 && String(n) !== 'NaN');
+}
+
+function atrasoHabil(f, ref) {
+  const nl = diasNoLaborables();
+  const h = ref || hoy();
+  let n = 0;
+  for (let d = addDias(f, 1); d < h; d = addDias(d, 1)) if (nl.indexOf(aFecha(d).getDay()) < 0) n++;
+  return n;
+}
+
 function semaforoDias(f) {
-  if (!f) return { cls: 'bad', txt: 'sin datos', dias: null };
+  if (!f) return { cls: 'bad', txt: 'sin datos', dias: null, habiles: null };
   const d = difDias(f, hoy());
-  if (d <= 1) return { cls: 'ok', txt: d <= 0 ? 'al día' : 'ayer', dias: d };
-  if (d <= 4) return { cls: 'warn', txt: d + ' días de atraso', dias: d };
-  return { cls: 'bad', txt: d + ' días de atraso', dias: d };
+  const h = d <= 0 ? 0 : atrasoHabil(f);
+  const pl = h === 1 ? '1 día hábil de atraso' : h + ' días hábiles de atraso';
+  if (h === 0) return { cls: 'ok', txt: d <= 0 ? 'al día' : d === 1 ? 'ayer · al día' : 'al día (sin días hábiles en el medio)', dias: d, habiles: h };
+  if (h <= 3) return { cls: 'warn', txt: pl, dias: d, habiles: h };
+  return { cls: 'bad', txt: pl, dias: d, habiles: h };
+}
+
+function factorSiloDiario(D, fechas, fDef) {
+  const ven = num(par('F_SILO_VENTANA', 30)) || 30;
+  const minPal = num(par('F_SILO_MIN_PALADAS', 50)) || 50;
+  const con = D.filter(d => d.molPalConT > 0 && d.molT > 0).sort((a, b) => a.fecha < b.fecha ? -1 : 1);
+  const out = {};
+  let ini = 0;
+  let fin = 0;
+  let t = 0;
+  let p = 0;
+  fechas.forEach(f => {
+    const desde = addDias(f, -(ven - 1));
+    while (fin < con.length && con[fin].fecha <= f) { t += con[fin].molT; p += con[fin].molPalConT; fin++; }
+    while (ini < fin && con[ini].fecha < desde) { t -= con[ini].molT; p -= con[ini].molPalConT; ini++; }
+    out[f] = p >= minPal ? t / p : null;
+  });
+  let ult = null;
+  fechas.forEach(f => { if (out[f]) ult = out[f]; else out[f] = ult || fDef; });
+  return out;
+}
+
+function statsCiclos(ciclos, clave) {
+  const g = {};
+  ciclos.forEach(c => { if (c.min > 0 && c.min < 720) (g[clave(c.v)] = g[clave(c.v)] || []).push(c.min); });
+  const lim0 = num(par('CICLO_MAX_MIN', 240)) || 240;
+  const out = {};
+  Object.keys(g).forEach(k => {
+    const a = g[k].sort((x, y) => x - y);
+    const q1 = quant(a, 0.25);
+    const q2 = quant(a, 0.5);
+    const q3 = quant(a, 0.75);
+    const iqr = q3 - q1;
+    const ok = a.length >= 5;
+    out[k] = {
+      origen: k, n: a.length, med: q2, p25: q1, p75: q3, min: a[0], max: a[a.length - 1],
+      lim: ok ? Math.round(Math.max(q3 + 1.5 * iqr, q2 * 1.4, q2 + 20)) : lim0,
+      limInf: ok ? Math.round(Math.max(5, Math.min(q1 - 1.5 * iqr, q2 * 0.5))) : 5,
+      propio: ok
+    };
+    out[k].largos = a.filter(m => m > out[k].lim).length;
+    out[k].cortos = a.filter(m => m < out[k].limInf).length;
+  });
+  return out;
+}
+
+function cicloFuera(c, st) {
+  const s = st[c.v.origen || '(sin origen)'];
+  const lim = s ? s.lim : (num(par('CICLO_MAX_MIN', 240)) || 240);
+  if (c.min > lim) return 'largo';
+  if (s && s.propio && c.min < s.limInf) return 'corto';
+  return '';
 }

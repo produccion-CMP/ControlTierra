@@ -214,7 +214,7 @@ function asegurarVacioQV() {
 
 function estDescargaQV(x) {
   const m = x && x.c ? minDe(x.c) : null;
-  return m === null || m === undefined ? 'Descarga' : '≈ ' + hDe(m + cicloMedioChofer(QV.c.chofer));
+  return m === null || m === undefined ? 'Descarga' : '≈ ' + hDe(m + cicloMedioChofer(QV.c.chofer, x.origen));
 }
 
 function cicloQV(x) {
@@ -224,7 +224,7 @@ function cicloQV(x) {
   if (a === null || b === null) return { txt: '', cls: '', min: null };
   let m = b - a;
   if (m < 0) m += 1440;
-  return { txt: (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + (m % 60) + ' min' + (b < a ? ' (pasa la medianoche)' : ''), cls: m > 240 || (b < a && m > 480) ? 'adv' : '', min: m };
+  return { txt: (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + (m % 60) + ' min' + (b < a ? ' (pasa la medianoche)' : ''), cls: m > limCicloOrigen(x.origen) || (b < a && m > 480) ? 'adv' : '', min: m };
 }
 
 function ticketsUsadosDia(excluir) {
@@ -299,10 +299,19 @@ function precargarDesdeBalanza() {
   toast('Se precargaron ' + libres.length + ' viajes con su ticket de balanza. Completá la hora de carga y de descarga del talonario: la hora de balanza queda solo como referencia.', 'info', 9000);
 }
 
-function cicloMedioChofer(ch) {
-  const vs = (QV.dia || []).filter(v => v.chofer === ch && v.horaCarga && v.horaDescarga).map(v => dur(v.horaCarga, v.horaDescarga) * 60).filter(m => m > 10 && m < 240).sort((a, b) => a - b);
-  const m = quant(vs, 0.5);
+function cicloMedioChofer(ch, origen) {
+  const dur0 = v => dur(v.horaCarga, v.horaDescarga) * 60;
+  const dia = (QV.dia || []).filter(v => v.horaCarga && v.horaDescarga);
+  const med = l => quant(l.map(dur0).filter(m => m > 10 && m < 480).sort((a, b) => a - b), 0.5);
+  const h = (lsGet('tierra_ciclos_origen', {}) || {})[origen || ''];
+  const mO = origen ? med(dia.filter(v => v.origen === origen)) : null;
+  const m = mO || (h && h.med) || med(dia.filter(v => v.chofer === ch));
   return m ? Math.round(m / 5) * 5 : 60;
+}
+
+function limCicloOrigen(origen) {
+  const h = (lsGet('tierra_ciclos_origen', {}) || {})[origen || ''];
+  return h && h.lim ? h.lim : (num(par('CICLO_MAX_MIN', 240)) || 240);
 }
 
 function resumenQV() {
@@ -562,7 +571,7 @@ function validarQV() {
     if (!x.c) marca(q('c'), 'hora de carga del viaje ' + (i + 1));
     if (!x.d) marca(q('d'), 'hora de descarga del viaje ' + (i + 1));
     const ci = cicloQV(x);
-    if (ci.cls === 'adv') adv.push('Viaje ' + (i + 1) + ': ciclo de ' + ci.txt + '. ¿Está bien la hora?');
+    if (ci.cls === 'adv') adv.push('Viaje ' + (i + 1) + ': ciclo de ' + ci.txt + ', fuera de lo habitual para ' + (x.origen || 'ese origen') + '. ¿Está bien la hora?');
     if (!x.c) return;
     let a = minDe(x.c) + off;
     if (prev !== null && a < prev.c && prev.c - a > 600) { off += 1440; a += 1440; }

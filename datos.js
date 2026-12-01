@@ -8,7 +8,7 @@ const DATOS_DESC = {
   MedicionesCisterna: 'Mediciones con varilla de la cisterna', Retenidos: 'Informes retenidos'
 };
 
-const DATOS_OPC = { Ajustes: { nodo: ['Playa', 'Silo'], tipo: ['Cubicación', 'Stock inicial', 'Corrección'] } };
+const DATOS_OPC = { Ajustes: { nodo: ['Playa', 'Silo'], tipo: ['Ajuste', 'Cubicación', 'Stock inicial', 'Corrección'] } };
 
 function valorInput(c, v, hoja) {
   const id = 'dF_' + c;

@@ -549,3 +549,23 @@ Pestaña nueva en Acopios → «Reparto de la playa». La usan el rol molienda y
 
 - Actualizar: `Code.gs`, `Informes.gs`, nueva versión de la implementación, `web/` (caché `tierra-cevil-v37`).
 - Tras actualizar: Configuración → Informes → guardar la hora una vez para reinstalar el disparador.
+
+## v25 · Ciclos por origen, capacidad del silo por geometría y consumo del silo con t/palada de molienda
+
+| Cambio | Detalle |
+|---|---|
+| Ciclos por origen | Tablero → Viajes: tabla «Ciclo por origen/grupo/tipo» (mediana, p25–p75, mín/máx, rango normal, fuera de rango, CSV). El control «Duración de los viajes» marca largos y cortos según el rango de cada origen (Q1 − 1,5·IQR a Q3 + 1,5·IQR, mínimo 5 viajes; si no, ≤ `CICLO_MAX_MIN`, 240 min). La carga de viajes estima la descarga con el ciclo habitual del origen. |
+| Capacidad del silo | Capacidad máxima → «📐 Calcular…»: cono 1 (11 m), conos 2 y 3 (8 m, centros a 15 m) y cono intermedio opcional, con ángulo de reposo y densidad editables. «Usar como capacidad» carga el valor en `CAPACIDAD_SILO`. |
+| Consumo del silo | Extracción del silo = paladas × t/palada de molienda (balanza dinámica ÷ paladas al cajón), promedio móvil de 30 días por fecha (mín. 50 paladas con balanza; si no, último valor válido). `F_SILO` ya no se usa. |
+
+## v26 · Inicio en dos líneas, control de stock unificado, silo por conos y atraso por días hábiles
+
+| Cambio | Detalle |
+|---|---|
+| Inicio | Línea 1 Abastecimiento: Cantera (paladas a camiones × t/palada, camiones cargados) → Viajes a CEVIL (desde cantera / excavaciones / otros; camiones de cantera ↔ viajes) → Balanza (tickets ↔ viajes; ≈ t de excavaciones = balanza − cantera) → Ingreso a playa (último ingreso). Línea 2 Molienda: Playa (stock, ingresos hasta) → Molienda → Silo → A producción (paladas × t/palada de molienda). |
+| Últimas actualizaciones | Cada registro muestra «Último dato», «Estado» y «Última carga». El atraso cuenta solo días hábiles (`DIAS_NO_LABORABLES`, por defecto domingo). Viajes toma la marca temporal del formulario. |
+| Control de stock | Un solo módulo: «Coincide» = visto bueno; «No coincide» = ajuste (t o m³). Tipo único «Ajuste»; observación opcional. Los ajustes de usuarios no admin siguen pidiendo autorización. |
+| Silo | Calculadora por conos (1, 2, 3 e intermedio): alto → m³ y t. Geometría y densidad en Capacidad máxima (`SILO_ANGULO`, `SILO_H1`, `SILO_H23`, `SILO_SEP`, `SILO_INTERMEDIO`, `DENSIDAD_SILO`). |
+| Servidor | Extracción del silo con t/palada móvil de molienda (`F_SILO_VENTANA`, `F_SILO_MIN_PALADAS`) también en informes. Hoja Ajustes suma columnas unidad, cantidad, detalle. |
+
+- Actualizar: `Code.gs`, `Informes.gs` (y `Acopios.gs` sin cambios), nueva versión de la implementación, `web/` (caché `tierra-cevil-v39`).

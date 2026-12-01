@@ -107,7 +107,7 @@ function controles(r, b) {
   const atraso = (fuente, nombre, ruta) => () => {
     const sm = semaforoDias(ult[fuente]);
     if (sm.dias === null) return { sev: 'warn', t: nombre + ': sin datos', d: 'Todavía no hay registros cargados.', ruta: ruta };
-    if (sm.dias > 2) return { sev: sm.dias > 4 ? 'bad' : 'warn', t: nombre + ' hasta el ' + fMedia(ult[fuente]), d: sm.dias + ' días sin cargar.', ruta: ruta };
+    if (sm.habiles > 1) return { sev: sm.habiles > 3 ? 'bad' : 'warn', t: nombre + ' hasta el ' + fMedia(ult[fuente]), d: sm.txt + '.', ruta: ruta };
     return { sev: 'ok', t: nombre + ' al día', d: 'Último dato: ' + fMedia(ult[fuente]) + '.' };
   };
   const A = 'abastecimiento';
@@ -124,11 +124,11 @@ function controles(r, b) {
   add('a_atraso', A, 'reloj', 'Carga al día', 'Que viajes, jornada, balanza y gasoil estén cargados hasta ayer.', () => {
     const f = [['viajes', 'Viajes', '#/cargar/viajes'], ['jornada', 'Jornada de cantera', '#/cargar/jornada'], ['pesajes', 'Balanza de ingreso', '#/cargar/pesaje'], ['gasoil', 'Gasoil', '#/cargar/gasoil']]
       .map(x => Object.assign({ n: x[1], ruta: x[2] }, semaforoDias(ult[x[0]]), { f: ult[x[0]] }));
-    const mal = f.filter(x => x.dias === null || x.dias > 2);
+    const mal = f.filter(x => x.dias === null || x.habiles > 1);
     if (!mal.length) return { sev: 'ok', t: 'Carga de abastecimiento al día', d: 'Viajes, jornada, balanza y gasoil con datos recientes.' };
-    const peor = mal.sort((a, b) => (b.dias === null ? 999 : b.dias) - (a.dias === null ? 999 : a.dias))[0];
+    const peor = mal.sort((a, b) => (b.dias === null ? 999 : b.habiles) - (a.dias === null ? 999 : a.habiles))[0];
     return {
-      sev: mal.some(x => x.dias === null || x.dias > 4) ? 'bad' : 'warn', t: mal.length + (mal.length > 1 ? ' fuentes atrasadas' : ' fuente atrasada') + ': ' + mal.map(x => x.n).join(', '),
+      sev: mal.some(x => x.dias === null || x.habiles > 3) ? 'bad' : 'warn', t: mal.length + (mal.length > 1 ? ' fuentes atrasadas' : ' fuente atrasada') + ': ' + mal.map(x => x.n).join(', '),
       d: peor.n + (peor.f ? ' hasta el ' + fMedia(peor.f) : ' sin datos') + '.', ruta: peor.ruta,
       filas: f, cols: [['n', 'Fuente'], [x => x.f ? fMedia(x.f) : '–', 'Último dato'], [x => '<span class="tag ' + (x.cls === 'ok' ? 't-ok' : x.cls === 'warn' ? 't-warn' : 't-bad') + '">' + x.txt + '</span>', 'Estado']]
     };
@@ -247,10 +247,14 @@ function controles(r, b) {
     return { sev: 'bad', t: pl(mal.length, 'horómetro inconsistente', 'horómetros inconsistentes'), d: mal.slice(0, 2).map(t => t.maquina + ' ' + fCorta(t.fecha) + ': ' + nf(t.horometroIni, 1) + ' → ' + nf(t.horometroFin, 1)).join(' · '), ruta: '#/dia/' + mal[0].fecha, filas: mal, cols: [[x => fCorta(x.fecha), 'Fecha'], ['maquina', 'Máquina'], [x => x.horaInicio + '–' + x.horaFin, 'Horario'], [x => nf(x.horometroIni, 1), 'Inicial', 'n'], [x => nf(x.horometroFin, 1), 'Final', 'n']] };
   });
 
-  add('a_ciclos', A, 'reloj', 'Duración de los viajes', 'Viajes de más de 4 h entre carga y descarga.', () => {
-    const l = k.ciclos.filter(c => c.min > 240);
-    if (!l.length) return { sev: 'ok', t: 'Duraciones normales', d: 'Ningún viaje supera las 4 h.' };
-    return { sev: 'info', t: pl(l.length, 'viaje', 'viajes') + ' de más de 4 h', d: 'Revisar hora de carga o descarga.', ruta: '#/dia/' + l[0].v.fecha, filas: l.map(c => Object.assign({ min: c.min }, c.v)), cols: cols.viaje.concat([[x => nf(x.min / 60, 1) + ' h', 'Duración', 'n']]) };
+  add('a_ciclos', A, 'reloj', 'Duración de los viajes', 'Ciclos carga → descarga fuera de lo normal para su origen.', () => {
+    const st = k.ciclosOrigen || {};
+    const l = k.ciclos.map(c => Object.assign({ fuera: cicloFuera(c, st) }, c)).filter(c => c.fuera);
+    if (!l.length) return { sev: 'ok', t: 'Duraciones normales', d: 'Todos los ciclos están dentro del rango habitual de su origen.' };
+    const lar = l.filter(c => c.fuera === 'largo').length;
+    return { sev: 'info', t: pl(l.length, 'viaje', 'viajes') + ' con ciclo fuera de rango', d: (lar ? lar + ' largos' : '') + (lar && l.length - lar ? ' · ' : '') + (l.length - lar ? (l.length - lar) + ' cortos' : '') + '. Revisar hora de carga o descarga.', ruta: '#/dia/' + l[0].v.fecha,
+      filas: l.map(c => { const s = st[c.v.origen || '(sin origen)'] || {}; return Object.assign({ min: c.min, med: s.med, rango: s.propio ? s.limInf + '–' + s.lim + "'" : '≤ ' + (s.lim || 240) + "'" }, c.v); }),
+      cols: cols.viaje.concat([[x => nf(x.min, 0) + "'", 'Ciclo', 'n'], [x => x.med ? nf(x.med, 0) + "'" : '–', 'Mediana origen', 'n'], ['rango', 'Rango normal']]) };
   });
 
   add('a_calidad', A, 'calidad', 'Calidad de la tierra', 'Muestras rechazadas y cantidad de viajes inspeccionados.', () => {
