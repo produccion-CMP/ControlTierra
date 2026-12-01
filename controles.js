@@ -404,24 +404,32 @@ function htmlAlerta(a, i, conSector) {
 
 function tabControles(c) {
   const lista = S.ultControles || controles(S.rango, calcBalance(S.desde, S.hasta));
-  const cuenta = (sec, sev) => lista.filter(x => x.sector === sec && x.sev === sev).length;
-  const bloque = sec => {
-    const l = lista.filter(x => x.sector === sec);
-    const prob = l.filter(x => x.sev !== 'ok');
-    const oks = l.filter(x => x.sev === 'ok');
-    return '<div class="card sector-card ' + sec + '"><div class="card-h"><div class="t"><h3>' + ICON[SECTORES[sec].ic].replace('<svg', '<svg width="18" height="18"') + ' ' + SECTORES[sec].t + '</h3><div class="sub">' + SECTORES[sec].d + ' · ' + SECTORES[sec].rol + '</div></div>' +
-      '<div class="row"><span class="tag t-bad">' + cuenta(sec, 'bad') + '</span><span class="tag t-warn">' + cuenta(sec, 'warn') + '</span><span class="tag t-ok">' + oks.length + ' ok</span></div></div>' +
-      '<div class="controles">' + prob.map(x => '<details class="control ' + x.sev + '"><summary><span class="ico">' + ICON[x.ic] + '</span><span class="txt"><b>' + esc(x.t) + '</b><small>' + x.d + '</small></span>' + (x.filas.length ? '<span class="n">' + x.filas.length + '</span>' : '') + '</summary>' +
-        '<div class="det"><div class="que">' + ICON.infoI.replace('<svg', '<svg width="14" height="14"') + esc(x.que) + '</div>' + (x.filas.length && x.cols ? tabla(x.cols, x.filas.slice(0, 200), { max: true }) : '') +
-        '<a class="btn sm" href="' + x.ruta + '">Ir a revisar ' + ICON.der.replace('<svg', '<svg width="14" height="14"') + '</a></div></details>').join('') +
-      (prob.length ? '' : '<div class="alerta ok"><span class="ico">' + ICON.ok + '</span><div><b>Sin problemas en ' + SECTORES[sec].t.toLowerCase() + '</b><small>Todos los controles pasan en el período.</small></div></div>') +
-      (oks.length ? '<details class="oks"><summary>' + oks.length + ' controles en orden</summary>' + oks.map(x => '<div class="ok-it">' + ICON.ok.replace('<svg', '<svg width="14" height="14"') + '<span><b>' + esc(x.nombre) + '</b> · ' + esc(x.t) + '</span></div>').join('') + '</details>' : '') + '</div></div>';
+  const SEV = { bad: ['🔴', 'Requieren acción'], warn: ['🟡', 'Para revisar'], info: ['🔵', 'Sugerencias'], ok: ['🟢', 'En orden'] };
+  const ordSev = { bad: 0, warn: 1, info: 2, ok: 3 };
+  const n = sev => lista.filter(x => x.sev === sev).length;
+  const sevF = S.ctrlSev || '';
+  const tile = (x, i) => '<button class="ct ' + x.sev + '" data-ct="' + i + '"><span class="ct-ic">' + ICON[x.ic] + '</span><span class="ct-t"><b>' + esc(x.t) + '</b><small>' + esc(String(x.d || '').replace(/<[^>]+>/g, '')) + '</small></span>' + (x.filas && x.filas.length ? '<span class="ct-n">' + nf(x.filas.length) + '</span>' : '') + '</button>';
+  const sector = sec => {
+    const l = lista.map((x, i) => Object.assign({ i: i }, x)).filter(x => x.sector === sec && (!sevF || x.sev === sevF)).sort((a, b) => ordSev[a.sev] - ordSev[b.sev]);
+    const prob = l.filter(x => x.sev === 'bad' || x.sev === 'warn');
+    const resto = l.filter(x => x.sev === 'info' || x.sev === 'ok');
+    const peor = prob.length ? prob[0].sev : 'ok';
+    return '<div class="card ct-sec ' + sec + '"><div class="ct-sh"><span class="ct-luz ' + peor + '"></span>' + ICON[SECTORES[sec].ic] + '<div><h3>' + SECTORES[sec].t + '</h3><div class="sub">' + SECTORES[sec].d + '</div></div>' +
+      '<div class="ct-cnt">' + ['bad', 'warn', 'ok'].map(sv => '<span class="' + sv + '">' + lista.filter(x => x.sector === sec && x.sev === sv).length + '</span>').join('') + '</div></div>' +
+      (prob.length ? '<div class="ct-grid">' + prob.map(x => tile(x, x.i)).join('') + '</div>' : (sevF && sevF !== 'bad' && sevF !== 'warn' ? '' : '<div class="ct-okall">✅ Sin problemas en ' + SECTORES[sec].t.toLowerCase() + '</div>')) +
+      (resto.length ? '<details class="ct-mas"' + (sevF === 'info' || sevF === 'ok' ? ' open' : '') + '><summary>' + resto.length + ' en orden o sugerencias</summary><div class="ct-grid chico">' + resto.map(x => tile(x, x.i)).join('') + '</div></details>' : '') + '</div>';
   };
   const orden = S.ses && S.ses.rol === 'molienda' ? ['molienda', 'abastecimiento'] : ['abastecimiento', 'molienda'];
-  c.innerHTML = '<div class="kpis stagger">' +
-    kpi('Controles revisados', vn(lista.length), 'en el período') +
-    kpi('Problemas graves', vn(lista.filter(x => x.sev === 'bad').length), 'requieren acción', lista.some(x => x.sev === 'bad') ? 'bad' : 'ok') +
-    kpi('Para revisar', vn(lista.filter(x => x.sev === 'warn').length), 'diferencias a explicar', lista.some(x => x.sev === 'warn') ? 'warn' : 'ok') +
-    kpi('En orden', vn(lista.filter(x => x.sev === 'ok').length), 'controles sin observaciones', 'ok') +
-    '</div><div class="grid g2 sectores">' + orden.map(bloque).join('') + '</div>';
+  c.innerHTML = '<div class="ct-sem">' + ['bad', 'warn', 'info', 'ok'].map(sv => '<button class="ct-s ' + sv + (sevF === sv ? ' on' : '') + '" data-sev="' + sv + '"><span>' + SEV[sv][0] + '</span><b>' + n(sv) + '</b><small>' + SEV[sv][1] + '</small></button>').join('') + '</div>' +
+    '<div class="sub" style="margin:8px 0 14px">Tocá un control para ver el detalle y los registros. ' + (sevF ? '<button class="lnk" data-sev="">Ver todos</button>' : 'Tocá un color para filtrar.') + '</div>' +
+    '<div class="grid g2 sectores">' + orden.map(sector).join('') + '</div>';
+  c.onclick = e => {
+    const s = e.target.closest('[data-sev]');
+    if (s) { S.ctrlSev = S.ctrlSev === s.dataset.sev ? '' : s.dataset.sev; tabControles(c); return; }
+    const b = e.target.closest('[data-ct]');
+    if (!b) return;
+    const x = lista[Number(b.dataset.ct)];
+    modal(SEV[x.sev][0] + ' ' + x.t, '<p>' + x.d + '</p><div class="que">' + ICON.infoI.replace('<svg', '<svg width="14" height="14"') + esc(x.que) + '</div>' + (x.filas && x.filas.length && x.cols ? '<div class="mt">' + tabla(x.cols, x.filas.slice(0, 200), { max: true }) + '</div>' : ''),
+      [{ txt: 'Cerrar' }].concat(x.ruta ? [{ txt: 'Ir a revisar', cls: 'pri', fn: () => { location.hash = x.ruta; return true; } }] : []), 'ancho');
+  };
 }

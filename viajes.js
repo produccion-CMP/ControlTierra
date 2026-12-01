@@ -715,7 +715,7 @@ function pintarDiaQV() {
   const ks = Object.keys(g).sort((a, b) => (g[a][0].horaCarga || '99') < (g[b][0].horaCarga || '99') ? -1 : 1);
   const ti = tipoInterno();
   $('#qvDiaSub').textContent = ks.length ? ks.length + ' talonarios · ' + (QV.dia || []).length + ' viajes' + (QV.pes.length ? ' · ' + QV.pes.length + ' pesadas en balanza' : ' · sin pesaje importado') : 'Sin viajes cargados para esta fecha';
-  el.innerHTML = ks.map(k => {
+  el.innerHTML = htmlCruceDiaQV() + ks.map(k => {
     const vs = g[k];
     const ints = vs.filter(v => String(v.tipo).toUpperCase() === ti).length;
     const hs = vs.filter(v => String(v.tipo).toUpperCase() !== ti);
@@ -725,6 +725,7 @@ function pintarDiaQV() {
   el.onclick = async e => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.revdia) { S.revDia = b.dataset.revdia; S.revErr = ''; S.revF = { desde: addDias(b.dataset.revdia, -3), hasta: hoy() < addDias(b.dataset.revdia, 3) ? hoy() : addDias(b.dataset.revdia, 3) }; location.hash = '#/revision'; return; }
     if (b.dataset.ed) editarTalonarioQV(b.dataset.ed);
     if (b.dataset.el) {
       if (!(await confirmar('Eliminar talonario', 'Se eliminarán de la planilla original los ' + g[b.dataset.el].length + ' viajes del talonario N° ' + esc(b.dataset.el) + '.', 'Eliminar', true))) return;
@@ -820,4 +821,24 @@ function aplicarIA(r) {
   if (QV.fecha !== fAnt) { guardarMemQV(); cargarDiaQV(); }
   toast('Datos leídos' + (r.confianza ? ' (confianza ' + Math.round(r.confianza * 100) + '%)' : '') + '. Revisá los campos en violeta antes de guardar.', 'info', 8000);
   if (r.notas) toast('Nota de la IA: ' + r.notas, 'info', 8000);
+}
+
+function htmlCruceDiaQV() {
+  if (!(QV.pes || []).length) return (QV.dia || []).length ? '<div class="qv-cruce nada">⚖️ Sin pesajes importados para este día: importá el PESAJE.XLS primero para que cada viaje encuentre su pesada.</div>' : '';
+  const usados = new Set();
+  const sinPes = [];
+  const vs = (QV.dia || []).filter(v => esPlanta(v.destino) && String(v.tipo).toUpperCase() !== tipoInterno());
+  vs.forEach(v => { const p = tkNorm(v.ticketSalida) ? QV.pes.find(q => tkNorm(q.ticket) === tkNorm(v.ticketSalida)) : null; if (p) { usados.add(p); v._ok = true; } else v._ok = false; });
+  vs.filter(v => !v._ok).forEach(v => {
+    const t = mejorTicket(v.dominio, v.horaDescarga || v.horaCarga, usados);
+    if (t && t.dt <= (num(par('VENTANA_MATCH_MIN', 120)) || 120)) usados.add(t.p);
+    else sinPes.push(v);
+  });
+  const libres = QV.pes.filter(p => !usados.has(p)).sort((a, b) => (minDe(a.hora) || 0) - (minDe(b.hora) || 0));
+  const ok = vs.length - sinPes.length;
+  const cls = !libres.length && !sinPes.length ? 'ok' : 'warn';
+  return '<div class="qv-cruce ' + cls + '"><div class="qc-h"><b>' + (cls === 'ok' ? '✅ Talonarios y balanza coinciden' : '🔎 Cruce talonarios ↔ balanza') + '</b><span class="sub">' + ok + ' de ' + vs.length + ' viajes con su pesada · ' + QV.pes.length + ' pesadas</span></div>' +
+    (libres.length ? '<div class="qc-l"><span>⚖️ <b>' + libres.length + '</b> pesada' + (libres.length > 1 ? 's' : '') + ' sin viaje:</span>' + libres.slice(0, 12).map(p => '<span class="qc-it">' + esc(p.hora) + ' <b>' + esc(normDom(p.dominio)) + '</b> #' + esc(p.ticket || '–') + '</span>').join('') + (libres.length > 12 ? '<span class="sub">+' + (libres.length - 12) + '</span>' : '') + '</div>' : '') +
+    (sinPes.length ? '<div class="qc-l"><span>📒 <b>' + sinPes.length + '</b> viaje' + (sinPes.length > 1 ? 's' : '') + ' sin pesada:</span>' + sinPes.slice(0, 12).map(v => '<span class="qc-it">' + esc(v.horaCarga || '–') + ' <b>' + esc(normDom(v.dominio) || 'sin patente') + '</b> tal. ' + esc(v.comprobante) + '</span>').join('') + '</div>' : '') +
+    (cls === 'ok' ? '' : '<button class="btn sm" data-revdia="' + QV.fecha + '">Resolver en Revisión →</button>') + '</div>';
 }

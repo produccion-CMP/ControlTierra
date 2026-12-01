@@ -927,7 +927,8 @@ function conciliar(datos) {
   const ultPes = {};
   pes.forEach(p => { const m = minDe(p.hora); if (m !== null && (ultPes[p.fecha] === undefined || m > ultPes[p.fecha])) ultPes[p.fecha] = m; });
   const sinT = viajes.filter((_, i) => !uV.has(i));
-  const despues = v => ultPes[v.fecha] === undefined || (minDe(v.horaDescarga || v.horaCarga) || 0) > ultPes[v.fecha] + 30;
+  const ultImp = [((S.resumen || {}).ultimo || {}).pesajes || ''].concat(Object.keys(ultPes)).sort().pop() || '';
+  const despues = v => !ultImp || v.fecha > ultImp || (v.fecha === ultImp && (ultPes[v.fecha] === undefined || (minDe(v.horaDescarga || v.horaCarga) || 0) > ultPes[v.fecha] + 30));
   return {
     viajesTot: viajesTot, viajes: viajes, pes: pes, pares: pares, ciclos: ciclos, ciclosOrigen: ciclosOrigen, ultPes: ultPes,
     sinTicket: sinT.filter(v => !despues(v)), sinTicketFuera: sinT.filter(despues), sinViaje: pes.filter((_, i) => !uP.has(i)),

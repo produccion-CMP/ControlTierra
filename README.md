@@ -569,3 +569,14 @@ Pestaña nueva en Acopios → «Reparto de la playa». La usan el rol molienda y
 | Servidor | Extracción del silo con t/palada móvil de molienda (`F_SILO_VENTANA`, `F_SILO_MIN_PALADAS`) también en informes. Hoja Ajustes suma columnas unidad, cantidad, detalle. |
 
 - Actualizar: `Code.gs`, `Informes.gs` (y `Acopios.gs` sin cambios), nueva versión de la implementación, `web/` (caché `tierra-cevil-v39`).
+
+## v27 · Revisión simplificada: cruce talonarios ↔ balanza y controles en semáforo
+
+| Cambio | Detalle |
+|---|---|
+| Cruce | Resumen (viajes, % cruzados, pesajes, sin cruzar), chips de errores probables (patente distinta, hora muy distinta, viaje sin patente, viaje sin pesaje, pesaje sin viaje, neto fuera de lo normal, falta importar balanza) y tira de días con barras viajes/pesajes. Tablero por día: viajes sin pesaje a la izquierda, pesajes sin viaje a la derecha, sugerencia 🤔 con «Asociar», selección de uno de cada lado → «Asociar». Cruzados y decisiones plegados. |
+| Pendientes de balanza | «Falta importar balanza» solo para viajes posteriores al último pesaje importado (antes: posteriores al último pesaje del mismo día). |
+| Carga de viajes | Recuadro de cruce del día: pesadas sin viaje y viajes sin pesada, con acceso a Revisión filtrada por ese día. |
+| Controles | Semáforo (rojo / amarillo / sugerencias / en orden) filtrable y tarjetas por sector; el detalle abre en ventana con «Ir a revisar». |
+
+- Actualizar: solo `web/` (caché `tierra-cevil-v40`). Apps Script sin cambios desde v26.
