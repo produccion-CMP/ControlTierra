@@ -430,6 +430,8 @@ function tabBalance(c) {
   S.ayudaSug = avisos;
   const cub = b.cubicaciones.filter(x => x.teorico !== null).slice().reverse();
   const L = b.serie.map(s => fCorta(s.fecha));
+  const nodo = lsGet('tierra_balNodo', 'Playa') === 'Silo' ? 'Silo' : 'Playa';
+  const esP = nodo === 'Playa';
   c.innerHTML = guia([
     ['Ingreso', 'toneladas netas pesadas en la balanza de ingreso (solo productos de tierra).'],
     ['Rechazado', 'toneladas de camiones rechazados por calidad. ' + (b.excluyeRechazos ? 'No suman al stock de playa.' : 'Igual suman al stock (parámetro EXCLUIR_RECHAZADOS).')],
@@ -439,22 +441,37 @@ function tabBalance(c) {
     S.ses ? ['Stock de playa', 'stock inicial o último ajuste + ingresos − consumo de molienda. Antes del primer ajuste se reconstruye hacia atrás; si da negativo se marca «sin dato» hasta el próximo ajuste.'] : ['Stock de playa', 'stock medido + ingresos − consumo de molienda.'],
     ['m³', 'aproximados: t ÷ densidad (' + nf(b.densidad, 2) + ' t/m³ = t por palada ÷ ' + nf(b.m3Palada) + ' m³ de balde).'],
     ['Stock de silo', 'lo que pasó por la balanza dinámica − paladas extraídas × t/palada de molienda (balanza dinámica ÷ paladas al cajón, promedio móvil de ' + (num(par('F_SILO_VENTANA', 30)) || 30) + ' días; hoy ' + nf(b.fSilo, 2) + ' t/palada).']
-  ]) + resumenTablero(b) + '<div class="grid g2">' + caja('chPlaya', 'Playa: ingreso y consumo diario', 'Arriba lo que entra, abajo lo que sale. El rombo es el saldo del día: <b class="verde">verde</b> la playa creció, <b class="rojo">rojo</b> bajó. 🌧️ día con lluvia (o parada por clima en cantera).') + caja('chSilo', 'Silo: entrada y extracción diaria', 'Entrada = consumo de molienda. El rombo es el saldo del día: <b class="verde">verde</b> el silo creció, <b class="rojo">rojo</b> bajó.') + '</div>' +
-    caja('chStock', 'Evolución de stocks', 'Toneladas al cierre de cada día', 'lg') + detIni('balance', 'Toneladas por palada' + (S.ses ? ', ajustes medidos vs calculados' : '') + ' y detalle día por día') + tarjetaCalibracion(b) +
-    (!S.ses ? '' : '<div class="card"><div class="card-h"><div class="t"><h3>Ajustes de stock: medido vs calculado</h3><div class="sub">Tolerancia ±' + par('TOLERANCIA_INVENTARIO', 10) + ' %</div></div></div>' +
-    tabla([[x => fMedia(x.fecha), 'Fecha'], ['nodo', 'Nodo'], [x => nf(x.teorico, 0), 'Calculado t', 'n'], [x => nf(x.medido, 0), 'Medido t', 'n'], [x => nf(x.medido / b.densidad, 0), '≈ m³', 'n'], [x => (x.dif >= 0 ? '+' : '') + nf(x.dif, 0), 'Diferencia t', 'n'],
-      [x => '<span class="tag ' + (Math.abs(x.pct) * 100 > (num(par('TOLERANCIA_INVENTARIO', 10)) || 10) ? 't-bad' : 't-ok') + '">' + nf(x.pct * 100, 1) + ' %</span>', '%', 'n'], [x => esc(x.obs), 'Método', 'wrap']], cub, { vacio: 'Con dos o más ajustes de stock se mide la diferencia.' }) + '</div>') +
-    '<div class="card"><div class="card-h"><div class="t"><h3>Detalle diario</h3></div><button class="btn sm" id="csvBal">' + ICON.descargar + 'CSV</button></div>' +
-    tabla([[r => '<a href="#/dia/' + r.fecha + '">' + fMedia(r.fecha) + '</a>', 'Fecha'], [r => nf(r.ingreso, 1), 'Ingreso t', 'n'], [r => nf(r.consumo, 1) + (r.estimado ? ' *' : ''), 'Consumo t', 'n'], [r => nf(r.consumo / b.densidad, 0), '≈ m³', 'n'], [r => r.stockPlaya === null ? '<span class="tag t-warn">sin dato</span>' : nf(r.stockPlaya, 0) + (r.estPlaya === 'rec' ? ' ↺' : ''), 'Stock playa t', 'n'],
-      [r => nf(r.siloOut, 1), 'Extr. silo t', 'n'], [r => r.stockSilo === null ? '–' : nf(r.stockSilo, 0), 'Stock silo t', 'n'], [r => nf(r.tCamion, 1), 't/camión', 'n'], [r => nf(r.fMol, 2), 't/palada mol.', 'n']],
+  ]) + '<div class="bal-sel" id="balSel"></div>' + resumenTablero(b, nodo) +
+    '<div class="grid g2">' + (esP ? caja('chPlaya', 'Playa: ingreso y consumo diario', 'Arriba lo que entra, abajo lo que sale. El rombo es el saldo del día: <b class="verde">verde</b> la playa creció, <b class="rojo">rojo</b> bajó. 🌧️ día con lluvia (o parada por clima en cantera).') :
+      caja('chSilo', 'Silo: entrada y extracción diaria', 'Entrada = consumo de molienda. El rombo es el saldo del día: <b class="verde">verde</b> el silo creció, <b class="rojo">rojo</b> bajó.')) +
+    caja('chStock', 'Evolución del stock ' + (esP ? 'de la playa' : 'del silo'), 'Toneladas al cierre de cada día · línea punteada = capacidad máxima' + (S.ses ? ' · ◆ ajustes · ● vistos buenos' : '')) + '</div>' +
+    detIni('balance', 'Toneladas por palada' + (S.ses ? ', ajustes medidos vs calculados' : '') + ' y detalle día por día') + tarjetaCalibracion(b) +
+    (!S.ses ? '' : '<div class="card"><div class="card-h"><div class="t"><h3>Ajustes de stock: medido vs calculado</h3><div class="sub">' + nodo + ' · tolerancia ±' + par('TOLERANCIA_INVENTARIO', 10) + ' %</div></div></div>' +
+    tabla([[x => fMedia(x.fecha), 'Fecha'], [x => nf(x.teorico, 0), 'Calculado t', 'n'], [x => nf(x.medido, 0), 'Medido t', 'n'], [x => nf(x.medido / b.densidad, 0), '≈ m³', 'n'], [x => (x.dif >= 0 ? '+' : '') + nf(x.dif, 0), 'Diferencia t', 'n'],
+      [x => '<span class="tag ' + (Math.abs(x.pct) * 100 > (num(par('TOLERANCIA_INVENTARIO', 10)) || 10) ? 't-bad' : 't-ok') + '">' + nf(x.pct * 100, 1) + ' %</span>', '%', 'n'], [x => esc(x.obs), 'Método', 'wrap']], cub.filter(x => x.nodo === nodo), { vacio: 'Con dos o más ajustes de stock se mide la diferencia.' }) + '</div>') +
+    '<div class="card"><div class="card-h"><div class="t"><h3>Detalle diario · ' + (esP ? 'playa' : 'silo') + '</h3></div><button class="btn sm" id="csvBal">' + ICON.descargar + 'CSV</button></div>' +
+    tabla(esP ? [[r => '<a href="#/dia/' + r.fecha + '">' + fMedia(r.fecha) + '</a>', 'Fecha'], [r => nf(r.ingreso, 1), 'Balanza t', 'n'], [r => nf(r.ingresoPlaya, 1), 'Ingreso playa t', 'n'], [r => nf(r.consumo, 1) + (r.estimado ? ' *' : ''), 'Consumo t', 'n'], [r => nf(r.consumo / b.densidad, 0), '≈ m³', 'n'],
+      [r => r.stockPlaya === null ? '<span class="tag t-warn">sin dato</span>' : nf(r.stockPlaya, 0) + (r.estPlaya ? ' ↺' : ''), 'Stock playa t', 'n'], [r => nf(r.tCamion, 1), 't/camión', 'n'], [r => nf(r.fMol, 2), 't/palada mol.', 'n']]
+      : [[r => '<a href="#/dia/' + r.fecha + '">' + fMedia(r.fecha) + '</a>', 'Fecha'], [r => nf(r.consumo, 1) + (r.estimado ? ' *' : ''), 'Entrada t', 'n'], [r => nf(r.siloPal, 0), 'Paladas extraídas', 'n'], [r => nf(r.fSilo, 2), 't/palada', 'n'], [r => nf(r.siloOut, 1), 'Extracción t', 'n'],
+      [r => r.stockSilo === null ? '–' : nf(r.stockSilo, 0) + (r.estSilo ? ' ↺' : ''), 'Stock silo t', 'n']],
     b.serie.slice().reverse(), { max: true }) + '<div class="sub mt">* consumo estimado con factor por falta de balanza dinámica en algún turno.' + (S.ses ? ' ↺ stock reconstruido hacia atrás desde el primer ajuste.' : '') + '</div></div>' + DET_FIN;
-  barrasNeto('chPlaya', L, b.serie.map(s => s.ingresoPlaya), b.serie.map(s => s.consumo), 'Ingreso a playa t', 'Consumo t', color(1), color(2), irDia(b.serie), diasLluvia(b.serie.map(s => s.fecha), {}));
-  marcarLluvia('chPlaya', b.serie.map(s => s.fecha));
-  barrasNeto('chSilo', L, b.serie.map(s => s.consumo), b.serie.map(s => s.siloOut), 'Entrada t', 'Extracción t', color(2), color(3), irDia(b.serie));
+  segmento($('#balSel'), [['Playa', '🏔️ Playa de molienda'], ['Silo', '🏗️ Silo de tierra molida']], nodo, k => { lsSet('tierra_balNodo', k); tabBalance(c); stagger(c); contar(c); }, true);
+  if (esP) {
+    barrasNeto('chPlaya', L, b.serie.map(s => s.ingresoPlaya), b.serie.map(s => s.consumo), 'Ingreso a playa t', 'Consumo t', color(1), color(2), irDia(b.serie), diasLluvia(b.serie.map(s => s.fecha), {}));
+    marcarLluvia('chPlaya', b.serie.map(s => s.fecha));
+  } else barrasNeto('chSilo', L, b.serie.map(s => s.consumo), b.serie.map(s => s.siloOut), 'Entrada t', 'Extracción t', color(2), color(3), irDia(b.serie));
+  const key = esP ? 'stockPlaya' : 'stockSilo';
+  const max = esP ? b.maxPlaya : b.maxSilo;
+  const ajN = (S.resumen.ajustes || []).filter(a => a.nodo === nodo && a.tipo !== 'Corrección');
+  const vbN = (S.resumen.vistos || []).filter(v => v.nodo === nodo && v.estado === 'conforme');
+  const marca = (l, campo) => b.serie.map(x => { const a = l.find(y => y.fecha === x.fecha); return a ? (campo ? Number(a[campo]) : x[key]) : null; });
   grafico('chStock', 'line', L, [
-    { label: 'Stock playa t', data: b.serie.map(s => s.stockPlaya), borderColor: color(1), backgroundColor: color(1) },
-    { label: 'Stock silo t', data: b.serie.map(s => s.stockSilo), borderColor: color(3), backgroundColor: color(3) }
-  ], { scales: { y: { beginAtZero: true, min: 0 } } }, irDia(b.serie));
+    { label: esP ? 'Stock playa t' : 'Stock silo t', data: b.serie.map(s => s[key]), borderColor: esP ? color(1) : color(3), backgroundColor: 'transparent', fill: false, spanGaps: false, pointRadius: 2 },
+    { label: 'Capacidad t', data: b.serie.map(() => max || null), borderColor: cssVar('--muted'), borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5, backgroundColor: 'transparent' }
+  ].concat(S.ses ? [
+    { label: 'Ajuste', data: marca(ajN, 'toneladas'), showLine: false, pointStyle: 'rectRot', pointRadius: 7, borderColor: cssVar('--info'), backgroundColor: cssVar('--info') },
+    { label: 'Visto bueno', data: marca(vbN), showLine: false, pointRadius: 5, borderColor: cssVar('--ok'), backgroundColor: cssVar('--ok') }
+  ] : []), { scales: { y: { beginAtZero: true, min: 0 } } }, irDia(b.serie));
   $('#csvBal').onclick = () => csv('balance_' + S.desde + '_' + S.hasta, [['fecha', 'Fecha'], ['ingreso', 'Ingreso t'], ['consumo', 'Consumo t'], ['stockPlaya', 'Stock playa t'], ['siloOut', 'Extraccion silo t'], ['stockSilo', 'Stock silo t'], ['tCamion', 't/camion'], ['fMol', 't/palada molienda']], b.serie);
 }
 
@@ -598,7 +615,7 @@ function volSilo(g) {
 }
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-cap]')) editarCapacidades(); });
 
-function resumenTablero(b) {
+function resumenTablero(b, nodo) {
   const vP = b.ingresoPlaya - b.consumo - (b.salida || 0);
   const vS = b.consumo - b.siloOut;
   const tend = (v, txtU, txtD) => v > 0.5 ? ['sube', '▲', txtU] : v < -0.5 ? ['baja', '▼', txtD] : ['', '=', 'sin cambios'];
@@ -612,15 +629,15 @@ function resumenTablero(b) {
       (dias !== null && dias !== undefined ? '<div class="tb-dias ' + (dias < 5 ? 'warn' : '') + '">⏳ alcanza para ≈ <b>' + nf(dias, 1) + '</b> días ' + txtDias + '</div>' : '') + '</div>';
   };
   const blq = (cls, tit, sub, a, m, z) => '<div class="tb-blq ' + cls + '"><div class="tb-h"><b>' + tit + '</b><span>' + sub + '</span></div><div class="tb-ecu">' + a + fl('in') + m + fl('out') + z + '</div></div>';
-  return '<div class="tb-res stagger">' +
+  return '<div class="tb-res stagger' + (nodo ? ' uno' : '') + '">' + (nodo === 'Silo' ? '' :
     blq('playa', '🏔️ Playa de molienda', 'del ' + fCorta(S.desde) + ' al ' + fCorta(S.hasta),
       it('🚛', 'Entró por balanza', vn(b.ingreso) + '<small>t</small>', nf(b.tickets) + ' camiones · ≈ ' + nf(b.ingreso / b.densidad) + ' m³', 'in'),
       centro('🏔️', 'Variación de la playa', vP, b.stockPlaya, b.maxPlaya, b.diasPlaya, 'de molienda', 'playa'),
-      it('⚙️', 'Salió a molienda', vn(b.consumo) + '<small>t</small>', nf(b.molPal) + ' paladas al cajón · ≈ ' + nf(b.consumo / b.densidad) + ' m³', 'out')) +
+      it('⚙️', 'Salió a molienda', vn(b.consumo) + '<small>t</small>', nf(b.molPal) + ' paladas al cajón · ≈ ' + nf(b.consumo / b.densidad) + ' m³', 'out'))) + (nodo === 'Playa' ? '' :
     blq('silo', '🏗️ Silo de tierra molida', 'balanza dinámica → producción',
       it('⚙️', 'Entró desde molienda', vn(b.consumo) + '<small>t</small>', b.calibrado ? 'pesado en la cinta' : 'estimado con paladas', 'in'),
       centro('🏗️', 'Variación del silo', vS, b.stockSilo, b.maxSilo, b.diasSilo, 'de producción', 'silo'),
-      it('🧱', 'Salió a producción', vn(b.siloOut) + '<small>t</small>', nf(b.siloPal) + ' paladas del silo', 'out')) +
+      it('🧱', 'Salió a producción', vn(b.siloOut) + '<small>t</small>', nf(b.siloPal) + ' paladas del silo', 'out'))) +
     '<div class="tb-chips">' +
     '<div class="tb-chip"><span>🚚</span><div><b>' + (b.tickets ? nf(b.ingreso / b.tickets, 1) : '–') + ' t</b><small>por camión (balanza)</small></div></div>' +
     '<div class="tb-chip"><span>🪣</span><div><b>' + nf(b.fMol, 2) + ' t</b><small>por palada ' + (b.calibrado ? '(medido en molienda)' : '(teórico)') + '</small></div></div>' +
@@ -1351,20 +1368,50 @@ function flujoInicio(o) {
   const ln = o.ln;
   const n = o.nodo;
   const fila = (cls, ic, tit, sub, nodos) => '<div class="flujo-fila ' + cls + '"><div class="ff-h">' + ICON[ic] + '<b>' + tit + '</b><span>' + sub + '</span></div><div class="flujo f4 ' + cls + '"><svg class="lineas"></svg>' + nodos + '</div></div>';
-  const r1 = fila('abas', 'camion', 'Abastecimiento', 'cantera → viajes → balanza → ingreso a playa',
-    n('cantera', 'cantera', 'Cantera', '≈ ' + vn(tCan) + '<small> t</small>', ln(nf(o.palPlanta) + ' paladas', 'a camiones') + ln(nf(b.unid) + ' camiones', 'cargados') +
-      '<span class="nl sec">' + nf(o.tPal, 1) + ' t/palada' + (pxc ? ' · ≈ ' + nf(pxc, 1) + ' pal./camión' : '') + '</span>' +
-      (o.palAcop || b.internos ? '<span class="nl sec">Acopio interno: ' + nf(o.palAcop) + ' pal.' + (b.internos ? ' · ' + nf(b.internos) + ' viajes internos' : '') + '</span>' : ''), '#/tablero/cantera') +
-    n('viajes', 'camion', 'Viajes a CEVIL', vn(b.viajes) + '<small> viajes</small>', ln(nf(vCan), 'desde cantera') + ln(nf(vExc), 'desde excavaciones') + (vOtr ? ln(nf(vOtr), 'otros orígenes') : '') +
-      '<span class="nl ' + (Math.abs(vCan - b.unid) > Math.max(1, b.unid * 0.05) ? 'rojo' : 'verde') + '">' + nf(b.unid) + ' camiones en cantera ↔ ' + nf(vCan) + ' viajes' + (vCan - b.unid ? ' (' + (vCan - b.unid > 0 ? '+' : '') + nf(vCan - b.unid) + ')' : ' ✓') + '</span>' +
-      '<span class="nl sec">≈ ' + nf(b.palViajes * o.tPal) + ' t (paladas habituales de cada camión)</span>' + (noPlanta ? '<span class="nl sec">+ ' + nf(noPlanta) + ' viajes que no llegan a planta</span>' : ''), '#/tablero/viajes') +
-    n('balanza', 'balanza', 'Balanza', vn(b.ingreso) + '<small> t</small>', ln(nf(b.tickets) + ' tickets', tCam ? '· ' + nf(tCam, 1) + ' t/camión' : '') +
-      '<span class="nl ' + (Math.abs(difVT) > Math.max(1, b.viajes * 0.05) ? 'rojo' : 'verde') + '">' + nf(b.viajes) + ' viajes ↔ ' + nf(b.tickets) + ' tickets' + (difVT ? ' (' + (difVT > 0 ? '+' : '') + nf(difVT) + ')' : ' ✓') + '</span>' +
-      (b.ingreso > 0 && tExc > 0 ? '<span class="nl sec">≈ ' + nf(tExc) + ' t de excavaciones (balanza − cantera)</span>' : '') +
-      (S.ses && b.rechT ? '<span class="nl rojo">' + nf(b.rechT, 0) + ' t rechazadas</span>' : ''), '#/tablero/viajes') +
-    n('ingreso', 'playa', 'Ingreso a playa', vn(b.ingresoPlaya) + '<small> t</small>', ln('≈ ' + nf(b.ingresoPlaya / b.densidad) + ' m³') +
-      '<span class="nl sec">balanza' + (b.rechT && b.excluyeRechazos ? ' − rechazos' : '') + (b.ingresoEst ? ' + ≈ ' + nf(b.ingresoEst) + ' t sin ticket' : '') + '</span>' +
-      '<span class="nl sec">Último ingreso: ' + (ultIng ? fMedia(ultIng) : 'sin datos') + '</span>', '#/tablero/balance'));
+  const tCamU = tCam || (b.viajes ? b.palViajes / b.viajes * o.tPal : 0);
+  const pC = b.viajes ? vCan / b.viajes : 0;
+  const pE = b.viajes ? vExc / b.viajes : 0;
+  const pO = b.viajes ? vOtr / b.viajes : 0;
+  const estT = b.ingresoEst || 0;
+  const rechX = b.excluyeRechazos ? (b.rechT || 0) : 0;
+  const sinTk = Math.max(0, b.viajes - b.tickets);
+  const tag = d => d ? '<i class="ab-tg dato">dato</i>' : '<i class="ab-tg est">estimado</i>';
+  const cel = (v, u, d, nota, cls) => '<div class="ab-c ' + (d ? 'dato' : 'est') + ' ' + (cls || '') + '"><b>' + (d ? '' : '≈ ') + v + '<small> ' + u + '</small></b>' + tag(d) + (nota ? '<span>' + nota + '</span>' : '') + '</div>';
+  const vac = '<div class="ab-c vacio">—</div>';
+  const cab = (ic, t, sub, ruta, cls) => '<a class="ab-h ' + (cls || '') + '" href="' + ruta + '">' + ICON[ic] + '<b>' + t + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</a>';
+  const split = (a, e, ot) => '<div class="ab-sp">' + '<div class="ab-spi can" style="flex:' + Math.max(0.28, pC) + '">' + a + '</div><div class="ab-spi exc" style="flex:' + Math.max(0.28, pE) + '">' + e + '</div>' + (vOtr ? '<div class="ab-spi otr" style="flex:' + Math.max(0.2, pO) + '">' + ot + '</div>' : '') + '</div>';
+  const lane = (ic, t) => '<div class="ab-l">' + ic + '<span>' + t + '</span></div>';
+  const cmp = (tit, a, la, bb, lb, nota) => {
+    const mx = Math.max(a, bb, 1);
+    const d = bb - a;
+    const ok = Math.abs(d) <= Math.max(1, mx * 0.05);
+    return '<div class="ab-cmp ' + (ok ? 'ok' : 'bad') + '"><div class="ab-ct"><b>' + tit + '</b><span class="ab-dif">' + (d === 0 ? '✓ coinciden' : (d > 0 ? '+' : '−') + nf(Math.abs(d)) + (ok ? ' · dentro de lo esperable' : ' · revisar')) + '</span></div>' +
+      '<div class="ab-br"><span class="l">' + la + '</span><span class="abar"><i class="a" style="width:' + (a / mx * 100) + '%"></i></span><b>' + nf(a) + '</b></div>' +
+      '<div class="ab-br"><span class="l">' + lb + '</span><span class="abar"><i class="b" style="width:' + (bb / mx * 100) + '%"></i></span><b>' + nf(bb) + '</b></div>' + (nota ? '<small class="sub">' + nota + '</small>' : '') + '</div>';
+  };
+  const totIng = (b.ingreso - rechX) + estT;
+  const comp = '<div class="ab-cmp abcomp"><div class="ab-ct"><b>Ingreso a playa: dato vs estimado</b><span class="ab-dif">' + (estT ? nf(estT / Math.max(totIng, 1) * 100, 0) + ' % estimado' : '100 % balanza') + '</span></div>' +
+    '<div class="ab-stk"><i class="d" style="flex:' + Math.max(0, b.ingreso - rechX) + '"><span>' + nf(b.ingreso - rechX) + ' t balanza</span></i>' + (estT ? '<i class="e" style="flex:' + estT + '"><span>≈ ' + nf(estT) + ' t</span></i>' : '') + '</div>' +
+    '<small class="sub">' + (estT ? nf(sinTk) + ' viajes de talonario sin ticket de balanza, estimados con sus paladas habituales × ' + nf(o.tPal, 1) + ' t/palada. Si todos tuvieran ticket, el ingreso sería igual a la balanza.' : 'Todos los viajes tienen ticket: el ingreso a planta es igual a la balanza.') + (rechX ? ' Se descuentan ' + nf(rechX) + ' t rechazadas.' : '') + (ultIng ? ' Último ingreso: ' + fMedia(ultIng) + '.' : '') + '</small></div>';
+  const r1 = '<div class="flujo-fila abas"><div class="ff-h">' + ICON.camion + '<b>Abastecimiento</b><span>cantera → viajes a CEVIL → balanza → ingreso a playa · <i class="ab-tg dato">dato</i> registrado · <i class="ab-tg est">estimado</i> calculado</span></div>' +
+    '<div class="ab-wrap"><div class="ab-g">' +
+    '<div class="ab-l ab-l0"></div>' + cab('cantera', 'Cantera', 'jornada de palas', '#/tablero/cantera') + cab('camion', 'Viajes a CEVIL', 'talonarios', '#/tablero/viajes', 'big') +
+    '<div class="ab-sp ab-sph"><a class="ab-spi can" style="flex:' + Math.max(0.28, pC) + '" href="#/tablero/viajes"><b>🏔️ Desde cantera</b><small>' + nf(pC * 100, 0) + ' %</small></a><a class="ab-spi exc" style="flex:' + Math.max(0.28, pE) + '" href="#/tablero/viajes"><b>⛏️ Desde excavaciones</b><small>' + nf(pE * 100, 0) + ' %</small></a>' + (vOtr ? '<a class="ab-spi otr" style="flex:' + Math.max(0.2, pO) + '" href="#/tablero/viajes"><b>Otros</b><small>' + nf(pO * 100, 0) + ' %</small></a>' : '') + '</div>' +
+    cab('balanza', 'Balanza', 'de ingreso', '#/revision') + cab('playa', 'Ingreso a playa', 'a la playa de molienda', '#/tablero/balance') +
+    lane('🚚', 'Camiones · viajes') +
+    cel(nf(b.unid), 'camiones', true, 'cargados en cantera') + cel(nf(b.viajes), 'viajes', true, (noPlanta ? '+' + nf(noPlanta) + ' internos/otros destinos' : 'con destino planta')) +
+    split(cel(nf(vCan), 'viajes', true), cel(nf(vExc), 'viajes', true), cel(nf(vOtr), 'viajes', true)) +
+    cel(nf(b.tickets), 'tickets', true, tCam ? nf(tCam, 1) + ' t/camión' : '') + (sinTk ? cel(nf(b.tickets) + ' + ' + nf(sinTk), 'camiones', false, sinTk + ' sin ticket') : cel(nf(b.tickets), 'camiones', true)) +
+    lane('🪣', 'Paladas') +
+    cel(nf(o.palPlanta), 'paladas', true, nf(o.tPal, 1) + ' t/palada' + (pxc ? ' · ' + nf(pxc, 1) + '/camión' : '')) + cel(nf(b.palViajes), 'paladas', false, 'paladas habituales de cada camión') + split(vac, vac, vac) + vac + vac +
+    lane('⚖️', 'Toneladas') +
+    cel(nf(tCan), 't', false, 'paladas × t/palada') + cel(nf(b.palViajes * o.tPal), 't', false, 'paladas × t/palada') +
+    split(cel(nf(vCan * tCamU), 't', false, 'proporción de viajes'), cel(nf(vExc * tCamU), 't', false, b.ingreso > 0 && tExc > 0 ? 'balanza − cantera ≈ ' + nf(tExc) + ' t' : 'proporción de viajes'), cel(nf(vOtr * tCamU), 't', false)) +
+    cel(nf(b.ingreso), 't', true, S.ses && b.rechT ? '<span class="rojo">' + nf(b.rechT) + ' t rechazadas</span>' : 'pesado') +
+    cel(nf(b.ingresoPlaya), 't', !estT, estT ? nf(b.ingreso - rechX) + ' t dato + ≈ ' + nf(estT) + ' t' : 'igual a balanza' + (rechX ? ' − rechazos' : ''), 'tot') +
+    '</div></div>' +
+    '<div class="ab-cmps">' + cmp('Cantera ↔ viajes desde cantera', b.unid, 'Camiones cargados (cantera)', vCan, 'Viajes desde cantera (talonarios)', vExc ? 'Los viajes desde excavaciones no pasan por la cantera.' : '') +
+    cmp('Balanza ↔ talonarios', b.tickets, 'Tickets de balanza', b.viajes, 'Viajes a CEVIL (talonarios)', difVT ? '<a class="lnk" href="#/revision">Ver qué no cruza →</a>' : '') + comp + '</div></div>';
   const r2 = fila('mol', 'molienda', 'Molienda', 'stock de playa → molienda → silo → producción',
     n('playa', 'playa', 'Playa', o.sp.v, ln(o.sp.m3) + (b.stockPlaya !== null ? ln('≈ ' + nf(b.stockPlaya / b.densidad / o.m3p) + ' paladas') : '') + o.delta(o.dP, o.ultimo ? 'en el día' : 'en ' + o.dias + ' días') +
       '<span class="nl io"><i class="in">+ ' + nf(b.ingresoPlaya) + ' t entró</i><i class="out">− ' + nf(b.consumo + (b.salida || 0)) + ' t salió</i></span>' + (b.diasPlaya !== null ? '<span class="nl sec">≈ ' + nf(b.diasPlaya, 1) + ' días de molienda</span>' : '') +

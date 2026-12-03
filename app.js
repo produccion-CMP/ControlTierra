@@ -106,10 +106,18 @@ function rutaActual() {
 function pintarNav() {
   const r = rutaActual();
   const it = itemsNav();
-  $('#nav').innerHTML = '<span class="pill"></span>' + it.map(i => '<a href="#/' + i[0] + '" title="' + i[1] + '" class="' + (r === i[0] ? 'on' : '') + '">' + ICON[i[2]] + '<span class="lb">' + i[1] + '</span></a>').join('');
-  const on = $('#nav a.on');
-  const pill = $('#nav .pill');
-  if (on) { pill.style.left = on.offsetLeft + 'px'; pill.style.width = on.offsetWidth + 'px'; pill.style.opacity = 1; } else pill.style.opacity = 0;
+  const ED = ['cargar', 'revision', 'liquidacion', 'config'];
+  const html = l => '<span class="pill"></span>' + l.map(i => '<a href="#/' + i[0] + '" title="' + i[1] + '" class="' + (r === i[0] ? 'on' : '') + '">' + ICON[i[2]] + '<span class="lb">' + i[1] + '</span></a>').join('');
+  $('#nav').innerHTML = html(it.filter(i => ED.indexOf(i[0]) < 0));
+  const ed = it.filter(i => ED.indexOf(i[0]) >= 0);
+  const n2 = $('#nav2');
+  if (n2) { n2.innerHTML = ed.length ? html(ed) : ''; n2.hidden = !ed.length; }
+  ['#nav', '#nav2'].forEach(id => {
+    const on = $(id + ' a.on');
+    const pill = $(id + ' .pill');
+    if (!pill) return;
+    if (on) { pill.style.left = on.offsetLeft + 'px'; pill.style.width = on.offsetWidth + 'px'; pill.style.opacity = 1; } else pill.style.opacity = 0;
+  });
   const bn = [['inicio', 'Inicio', 'inicio'], ['tablero', 'Tablero', 'tablero'], ['calendario', 'Calendario', 'calendario'], S.ses ? ['cargar', 'Cargar', 'cargar'] : ['ingresar', 'Ingresar', 'usuario'], ['mas', 'Más', 'mas']];
   $('#bnav').innerHTML = bn.map(i => '<a href="#/' + i[0] + '" data-k="' + i[0] + '" class="' + (r === i[0] ? 'on' : '') + '">' + ICON[i[2]] + '<span>' + i[1] + '</span></a>').join('');
 }

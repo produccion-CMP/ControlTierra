@@ -15,15 +15,16 @@ function minAbs(f, h) {
   return Date.UTC(p[0], p[1] - 1, p[2]) / 60000 + (minDe(h) || 0);
 }
 
-function formCorreccionPesaje(q) {
+function formCorreccionPesaje(q, pre) {
+  pre = pre || {};
   const clave = q.claveOrig || clavePesaje(q);
   const m = modal('Corregir pesaje · ticket ' + (q.ticket || '–'), '<p class="sub">El PESAJE.XLS no se puede modificar en el sistema de la balanza. La corrección queda guardada aparte y se mantiene aunque se vuelva a importar el archivo. ' + (esAdmin() ? '' : 'La tiene que autorizar el administrador.') + '</p><div class="form">' +
     '<label class="f">Fecha<input id="cF" type="date" value="' + esc(q.fecha) + '"></label><label class="f">Hora<input id="cH" value="' + esc(q.hora) + '" inputmode="numeric"></label>' +
-    '<label class="f">Dominio<input id="cD" value="' + esc(q.dominio) + '" style="text-transform:uppercase"></label>' +
+    '<label class="f">Dominio<input id="cD" value="' + esc(pre.dominio || q.dominio) + '" style="text-transform:uppercase"></label>' +
     '<label class="f">Bruto t<input id="cB" type="number" step="0.01" value="' + esc(q.bruto === null || q.bruto === undefined ? '' : q.bruto) + '"></label><label class="f">Tara t<input id="cT" type="number" step="0.01" value="' + esc(q.tara === null || q.tara === undefined ? '' : q.tara) + '"></label>' +
     '<label class="f">Neto t<input id="cN" type="number" step="0.01" value="' + esc(q.neto) + '"></label>' +
     '<label class="chk full"><input type="checkbox" id="cA"> Anular este pesaje (duplicado, no es tierra, prueba de balanza)</label>' +
-    '<label class="f full">Motivo de la corrección<input id="cM" placeholder="Ej: el balancero cargó la patente equivocada"></label></div>', [
+    '<label class="f full">Motivo de la corrección<input id="cM" value="' + esc(pre.motivo || '') + '" placeholder="Ej: el balancero cargó la patente equivocada"></label></div>', [
     { txt: 'Cancelar' },
     {
       txt: esAdmin() ? 'Guardar corrección' : 'Pedir autorización', cls: 'pri', fn: async mm => {
@@ -176,28 +177,47 @@ function pintarCruce(c, R, st) {
       (top && i.err !== 'pendiente' ? '<div class="xs">🤔 ¿Ticket <b>' + esc(top.q.ticket || '–') + '</b> ' + esc(top.q.hora) + ' ' + esc(normDom(top.q.dominio)) + '? <small>' + esc(top.motivo) + '</small><button class="btn sm pri" data-par="' + esc(i.k) + '" data-pes="' + esc(clavePesaje(top.q)) + '" data-f="' + v.fecha + '">Asociar</button></div>' : '') +
       (i.err === 'pendiente' ? '<div class="xs"><a class="lnk" href="#/cargar/pesaje">Importar PESAJE.XLS</a></div>' : '<div class="xa"><button class="lnk" data-sp="' + esc(i.k) + '" data-f="' + v.fecha + '">No pasó por balanza</button><a class="lnk" href="#/cargar/viajes/' + v.fecha + '">Corregir viaje</a></div>') + '</div>';
   };
-  const cardP = i => {
+  function candDe(kp) { const it = items.find(i => i.lado === 'p' && i.k === kp); return it ? it.ops : []; }
+  const lpS = ver.filter(i => i.lado === 'p').sort((a, b) => (b.fecha + pad2(b.h)) < (a.fecha + pad2(a.h)) ? -1 : 1);
+  const lvS = ver.filter(i => i.lado === 'v').sort((a, b) => (b.fecha + pad2(b.h)) < (a.fecha + pad2(a.h)) ? -1 : 1);
+  function pad2(n) { return String(n === null || n === undefined ? 9999 : n).padStart(5, '0'); }
+  const selP = lpS.find(i => i.k === S.revPes) || lpS[0];
+  let fAnt = '';
+  const listaPes = lpS.map(i => {
     const q = i.p;
     const e = ERR_CRUCE[i.err];
-    const top = i.ops[0];
-    const at = atipM[i.k];
-    return '<div class="xc p' + (sel.p === i.k ? ' sel' : '') + (sel.v && (sugDe[sel.v] || []).some(o => clavePesaje(o.q) === i.k) ? ' cand' : '') + '" data-spp="' + esc(i.k) + '">' +
-      '<div class="xc-h"><span class="xh">' + esc(q.hora || '–') + '</span><span class="dom">' + esc(normDom(q.dominio)) + '</span><span class="xt">' + nf(q.neto, 1) + ' t</span><span class="xe ' + i.err + '" title="' + esc(e.d) + '">' + e.ic + ' ' + e.t + '</span></div>' +
-      '<div class="sub">⚖️ Ticket ' + esc(q.ticket || '–') + (q.corregido ? ' · ✏️ corregido' : '') + (at ? ' · <span class="rojo">fuera de lo normal</span>' : '') + (q.manual ? ' · carga manual' : '') + '</div>' +
-      (top ? '<div class="xs">🤔 ¿Viaje <b>' + esc(top.v.horaCarga || '–') + '</b> ' + esc(normDom(top.v.dominio) || 'sin patente') + (top.v.fecha !== q.fecha ? ' (' + fCorta(top.v.fecha) + ')' : '') + '? <small>' + esc(top.motivo) + '</small><button class="btn sm pri" data-par="' + esc(claveViaje(top.v)) + '" data-pes="' + esc(i.k) + '" data-f="' + q.fecha + '">Asociar</button></div>' : '') +
-      '<div class="xa">' + (puedeCorr ? '<button class="lnk" data-corr="' + esc(i.k) + '">Corregir pesaje</button>' : '') + '<a class="lnk" href="#/cargar/viajes/' + q.fecha + '">Cargar viaje</a><button class="lnk" data-sinv="' + esc(i.k) + '" data-f="' + q.fecha + '">No es un viaje</button></div></div>';
-  };
-  function candDe(kp) { const it = items.find(i => i.lado === 'p' && i.k === kp); return it ? it.ops : []; }
-  const diasVer = Array.from(new Set(ver.map(i => i.fecha).concat(verDif.map(x => x.par.v.fecha)))).sort().reverse();
-  const tablero = diasVer.map(f => {
-    const lv = ver.filter(i => i.fecha === f && i.lado === 'v').sort((a, b) => a.h - b.h);
-    const lp = ver.filter(i => i.fecha === f && i.lado === 'p').sort((a, b) => a.h - b.h);
-    const ld = verDif.filter(x => x.par.v.fecha === f);
-    return '<div class="xdia"><div class="xdia-h"><b>' + esc(fLarga(f)) + '</b><span class="sub">' + porDia[f].v + ' viajes · ' + porDia[f].p + ' pesajes · ' + porDia[f].ok + ' cruzados</span><a class="lnk" href="#/dia/' + f + '">ver el día</a></div>' +
-      (lv.length || lp.length ? '<div class="xboard"><div class="xcol"><div class="xcol-h">📒 Viajes sin pesaje <b>' + lv.length + '</b></div>' + (lv.length ? lv.map(cardV).join('') : '<div class="xvacio">✓ todos con pesaje</div>') + '</div>' +
-        '<div class="xcol"><div class="xcol-h">⚖️ Pesajes sin viaje <b>' + lp.length + '</b></div>' + (lp.length ? lp.map(cardP).join('') : '<div class="xvacio">✓ todos con viaje</div>') + '</div></div>' : '') +
-      (ld.length ? '<div class="xdif"><div class="xcol-h">⚠ Cruzados con diferencias <b>' + ld.length + '</b></div>' + ld.map(x => '<div class="xd"><span>📒 ' + esc(x.par.v.horaCarga || '–') + ' ' + esc(normDom(x.par.v.dominio)) + '</span><span class="xl">' + (x.par.manual ? '✋' : x.par.porTicket ? '🎫' : '🔗') + '</span><span>⚖️ ' + esc(x.par.p.ticket || '–') + ' ' + esc(x.par.p.hora) + ' ' + esc(normDom(x.par.p.dominio)) + ' · ' + nf(x.par.p.neto, 1) + ' t</span><span class="xe ' + x.err + '">' + esc(x.d.join(' · ')) + '</span>' + (puedeCorr ? '<button class="lnk" data-corr="' + esc(clavePesaje(x.par.p)) + '">corregir pesaje</button>' : '') + '</div>').join('') + '</div>' : '') + '</div>';
+    const cab = i.fecha !== fAnt ? '<div class="xpf">' + esc(fMedia(i.fecha)) + '</div>' : '';
+    fAnt = i.fecha;
+    return cab + '<button class="xpr' + (selP && selP.k === i.k ? ' on' : '') + '" data-pk="' + esc(i.k) + '"><span class="xh">' + esc(q.hora || '–') + '</span><span class="dom">' + esc(normDom(q.dominio)) + '</span><span class="sub">#' + esc(q.ticket || '–') + '</span><span class="xt">' + nf(q.neto, 1) + ' t</span><span class="xe ' + i.err + '" title="' + esc(e.d) + '">' + e.ic + '</span></button>';
   }).join('');
+  const parDeV = {};
+  C.pares.forEach(p => { parDeV[claveViaje(p.v)] = p.p; });
+  const dtDe = (v, q) => { let tv = minAbs(v.fecha, hV(v)); if (v.horaDescarga && minDe(v.horaDescarga) < minDe(v.horaCarga)) tv += 1440; return Math.round(Math.abs(tv - minAbs(q.fecha, q.hora))); };
+  const domDif = (a, b) => { const x = normDom(a); const y = normDom(b); return x.split('').map((ch, n) => ch === y[n] ? esc(ch) : '<mark>' + esc(ch) + '</mark>').join(''); };
+  function detallePes() {
+    if (!selP) return '';
+    const q = selP.p;
+    const dq = normDom(q.dominio);
+    const mismos = C.viajes.filter(v => normDom(v.dominio) === dq && Math.abs(difDias(v.fecha, q.fecha)) <= 1).map(v => ({ v: v, dt: dtDe(v, q), par: parDeV[claveViaje(v)] })).sort((a, b) => (a.par ? 1 : 0) - (b.par ? 1 : 0) || a.dt - b.dt);
+    const otros = libresV.filter(v => normDom(v.dominio) !== dq && v.fecha === q.fecha).map(v => ({ v: v, dt: dtDe(v, q), dist: levDom(v.dominio, q.dominio) })).filter(o => o.dt <= 120).sort((a, b) => (a.dist <= 2 ? 0 : 1) - (b.dist <= 2 ? 0 : 1) || a.dt - b.dt);
+    const filaV = (o, otro) => {
+      const v = o.v;
+      const libre = !o.par;
+      return '<div class="xvr' + (libre ? '' : ' usado') + '"><div class="xvr-a"><span class="xh">' + esc(v.horaCarga || '–') + ' → ' + esc(v.horaDescarga || '–') + '</span>' + (v.fecha !== q.fecha ? '<span class="tag t-mut">' + fCorta(v.fecha) + '</span>' : '') +
+        '<span class="dom">' + (otro ? domDif(v.dominio, q.dominio) || '<i>sin patente</i>' : esc(normDom(v.dominio))) + '</span><span class="xdt ' + (o.dt <= 30 ? 'ok' : o.dt <= 90 ? 'warn' : 'bad') + '">Δ ' + dtTxt(o.dt) + '</span></div>' +
+        '<div class="sub">📒 talonario ' + esc(v.comprobante || '–') + (v.nroViaje ? ' · viaje ' + v.nroViaje : '') + ' · ' + esc(v.chofer || '') + ' · ' + esc(v.origen || '') + '</div>' +
+        '<div class="xvr-b">' + (libre ? '<button class="btn sm pri" data-par="' + esc(claveViaje(v)) + '" data-pes="' + esc(selP.k) + '" data-f="' + q.fecha + '">' + ICON.ok + 'Es este viaje</button>' +
+          (otro && puedeCorr && normDom(v.dominio) ? '<button class="btn sm" data-corrd="' + esc(selP.k) + '" data-dom="' + esc(normDom(v.dominio)) + '" data-tal="' + esc(v.comprobante || '') + '">Corregir patente del ticket → ' + esc(normDom(v.dominio)) + '</button>' : '')
+          : '<span class="sub">ya cruzado con el ticket <b>' + esc(o.par.ticket || '–') + '</b> de las ' + esc(o.par.hora) + ' (' + nf(o.par.neto, 1) + ' t)' + (dtDe(v, o.par) > o.dt ? ' · <b class="rojo">este ticket queda más cerca en hora</b>' : '') + '</span>') + '</div></div>';
+    };
+    return '<div class="xdh"><div><span class="eyebrow">Ticket ' + esc(q.ticket || '–') + ' · ' + esc(fMedia(q.fecha)) + '</span><div class="xdh-v"><span class="xh">' + esc(q.hora) + '</span><span class="dom">' + esc(dq) + '</span><b>' + nf(q.neto, 2) + ' t</b></div>' +
+      (atipM[selP.k] ? '<div class="sub rojo">Neto fuera de lo normal para este camión (' + nf(atipM[selP.k].inf, 1) + '–' + nf(atipM[selP.k].sup, 1) + ' t)</div>' : '') + '</div>' + (puedeCorr ? '<button class="btn sm" data-corr="' + esc(selP.k) + '">' + ICON.editar + 'Corregir ticket</button>' : '') + '</div>' +
+      '<div class="xpaso"><div class="xpaso-h"><span class="n">1</span><b>Viajes del mismo camión</b><span class="sub">patente ' + esc(dq) + ' · ese día y el anterior/siguiente</span></div>' +
+      (mismos.length ? mismos.map(o => filaV(o, false)).join('') : '<div class="xnone">No hay viajes de talonario con la patente ' + esc(dq) + ' cerca de esa fecha.</div>') + '</div>' +
+      '<div class="xpaso"><div class="xpaso-h"><span class="n">2</span><b>Viajes sin ticket en horario parecido</b><span class="sub">otras patentes, ±2 h · <mark>resaltado</mark> = caracteres distintos</span></div>' +
+      (otros.length ? otros.slice(0, 8).map(o => filaV(o, true)).join('') : '<div class="xnone">No hay viajes sin ticket a esa hora.</div>') + '</div>' +
+      '<div class="xpaso"><div class="xpaso-h"><span class="n">3</span><b>¿Ninguno corresponde?</b></div><div class="xvr-b"><a class="btn sm" href="#/cargar/viajes/' + q.fecha + '">' + ICON.cargar + 'Cargar el talonario que falta</a><button class="btn sm ghost" data-sinv="' + esc(selP.k) + '" data-f="' + q.fecha + '">No es un viaje (anotar motivo)</button></div></div>';
+  }
   const chipsErr = Object.keys(ERR_CRUCE).filter(k => cuentaErr[k]).map(k => '<button class="xchip ' + k + (filtro === k ? ' on' : '') + '" data-err="' + k + '" title="' + esc(ERR_CRUCE[k].d) + '"><span>' + ERR_CRUCE[k].ic + '</span><b>' + cuentaErr[k] + '</b>' + ERR_CRUCE[k].t + '</button>').join('');
   const maxD = Math.max(1, ...fechas.map(f => Math.max(porDia[f].v, porDia[f].p)));
   const tira = '<div class="xtira">' + fechas.map(f => { const d = porDia[f]; const e = est(d); return '<button class="xdi ' + e + (dia === f ? ' on' : '') + '" data-dia="' + f + '" title="' + esc(fLarga(f)) + ': ' + d.v + ' viajes, ' + d.p + ' pesajes, ' + d.ok + ' cruzados' + (d.prob ? ', ' + d.prob + ' sin cruzar' : '') + '"><span class="bb"><i class="bv" style="height:' + (d.v / maxD * 100) + '%"></i><i class="bp" style="height:' + (d.p / maxD * 100) + '%"></i></span><b>' + (d.prob ? d.prob : e === 'ok' ? '✓' : e === 'warn' ? '!' : '·') + '</b><small>' + ['D', 'L', 'M', 'X', 'J', 'V', 'S'][aFecha(f).getDay()] + ' ' + f.slice(8) + '</small></button>'; }).join('') + '</div>';
@@ -208,10 +228,12 @@ function pintarCruce(c, R, st) {
     '<div class="xn p"><span>⚖️</span><b>' + nf(totP) + '</b><small>pesajes de tierra<br>en balanza de ingreso</small></div>' +
     '<div class="xn ' + (nProb ? 'bad' : 'ok') + '"><span>' + (nProb ? '🔎' : '✅') + '</span><b>' + nf(nProb) + '</b><small>' + (nProb ? 'sin cruzar para revisar' : 'todo cruzado') + '</small></div></div>' +
     (chipsErr ? '<div class="xchips"><span class="sub">Errores probables:</span>' + chipsErr + (filtro ? '<button class="lnk" data-err="">quitar filtro</button>' : '') + '</div>' : '') +
-    '<div class="sub mt">Día por día (barras: <i class="lg v"></i> viajes · <i class="lg p"></i> pesajes; número = registros sin cruzar). Tocá un día para ver solo ese.</div>' + tira + '</div>' +
-    '<div class="card"><div class="card-h"><div class="t"><h3>' + (dia ? 'Para revisar · ' + esc(fLarga(dia)) : 'Para revisar') + '</h3><div class="sub">Tocá un viaje para ver qué pesajes podrían ser (y al revés). Con uno de cada lado elegidos aparece «Asociar».</div></div>' + (dia ? '<button class="btn sm ghost" data-dia="">Ver todos los días</button>' : '') + '</div>' +
-    (tablero || vacio(filtro || dia ? 'Nada en este filtro.' : '¡Todo cruzado! Cada viaje tiene su pesaje y cada pesaje su viaje.')) + '</div>' +
-    '<div class="xbar' + (sel.v && sel.p ? ' on' : '') + '" id="xBar">' + (sel.v && sel.p ? '<span>Asociar el viaje elegido con el pesaje elegido</span><button class="btn pri" id="xAsoc">' + ICON.ok + 'Asociar</button><button class="btn ghost" id="xLimp">Cancelar</button>' : '') + '</div>' +
+    '<div class="sub mt">Día por día (barras: <i class="xlg v"></i> viajes · <i class="xlg p"></i> pesajes; número = registros sin cruzar). Tocá un día para ver solo ese.</div>' + tira + '</div>' +
+    '<div class="card"><div class="card-h"><div class="t"><h3>⚖️ Tickets de balanza sin talonario <span class="xcnt">' + lpS.length + '</span>' + (dia ? ' · ' + esc(fLarga(dia)) : '') + '</h3><div class="sub">Empezá por acá: tocá un ticket y buscá su viaje, primero en el mismo camión y después en el mismo horario (por si la balanza registró mal la patente).</div></div>' + (dia || filtro ? '<button class="btn sm ghost" data-dia="" data-err="">Quitar filtros</button>' : '') + '</div>' +
+    (lpS.length ? '<div class="xpes"><div class="xpes-l">' + listaPes + '</div><div class="xpes-d">' + detallePes() + '</div></div>' : '<div class="xvacio">✓ Todos los tickets de balanza' + (dia ? ' de ese día' : '') + ' tienen su viaje de talonario.</div>') + '</div>' +
+    '<details class="card xmas"' + (!lpS.length && lvS.length ? ' open' : '') + '><summary><b>📒 Viajes de talonario sin ticket (' + lvS.length + ')</b><span class="sub">Viajes a planta que no aparecen en la balanza: ¿no pasaron, falta importar el archivo o el viaje no fue a CEVIL?</span></summary>' +
+    (lvS.length ? '<div class="xvl">' + lvS.map(cardV).join('') + '</div>' : vacio('Todos los viajes tienen ticket.')) + '</details>' +
+    (verDif.length ? '<details class="card xmas"><summary><b>⚠ Cruzados con diferencias (' + verDif.length + ')</b><span class="sub">Patente distinta, mucha diferencia de hora o neto fuera de lo normal</span></summary>' + verDif.map(x => '<div class="xd"><span>' + fCorta(x.par.v.fecha) + '</span><span>📒 ' + esc(x.par.v.horaCarga || '–') + ' ' + esc(normDom(x.par.v.dominio)) + '</span><span class="xl">↔</span><span>⚖️ ' + esc(x.par.p.ticket || '–') + ' ' + esc(x.par.p.hora) + ' ' + esc(normDom(x.par.p.dominio)) + ' · ' + nf(x.par.p.neto, 1) + ' t</span><span class="xe ' + x.err + '">' + esc(x.d.join(' · ')) + '</span>' + (puedeCorr ? '<button class="lnk" data-corr="' + esc(clavePesaje(x.par.p)) + '">corregir pesaje</button>' : '') + '</div>').join('') + '</details>' : '') +
     '<details class="card xmas"><summary><b>✓ Cruzados (' + nf(nOk) + ')</b><span class="sub">🎫 por N° de ticket ' + C.pares.filter(p => p.porTicket).length + ' · 🔗 por patente y hora ' + C.pares.filter(p => !p.porTicket && !p.manual).length + ' · ✋ a mano ' + C.pares.filter(p => p.manual).length + '</span></summary>' +
     tabla([[p => fCorta(p.v.fecha), 'Fecha'], [p => esc(p.v.horaCarga || '–') + ' → ' + esc(p.v.horaDescarga || '–'), 'Viaje'], [p => esc(normDom(p.v.dominio)), 'Patente'], [p => esc(p.v.comprobante || ''), 'Talonario'], [p => p.manual ? '✋' : p.porTicket ? '🎫' : '🔗', 'Cómo'], [p => esc(p.p.ticket || ''), 'Ticket'], [p => esc(p.p.hora), 'Hora pesaje'], [p => nf(p.p.neto, 2), 'Neto t', 'n'], [p => p.dt === null || p.dt === undefined ? '' : nf(p.dt, 0) + "'", 'Δ', 'n']], C.pares.slice().sort((a, b) => (b.v.fecha + hV(b.v)) < (a.v.fecha + hV(a.v)) ? -1 : 1), { max: true }) + '</details>' +
     '<details class="card xmas"><summary><b>✋ Decisiones y correcciones (' + ((R.asociaciones || []).length + (R.correcciones || []).length) + ')</b><span class="sub">Asociaciones a mano, descartes y correcciones de balanza; se pueden deshacer</span></summary>' + htmlDecisiones(R, C) + '</details>';
@@ -223,14 +245,17 @@ function pintarCruce(c, R, st) {
   const nota = titulo => new Promise(r => { modal(titulo, '<label class="f">Motivo (opcional)<input id="nN" placeholder="Ej: excavación sin pasar por balanza"></label>', [{ txt: 'Cancelar', fn: () => { r(null); } }, { txt: 'Confirmar', cls: 'pri', fn: mm => { r($('#nN', mm).value); return true; } }]); });
   const repintar = () => { const y = window.scrollY; pintarCruce(c, R, st); window.scrollTo(0, y); };
   c.onclick = async e => {
-    const b = e.target.closest('button, .xc');
+    const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.err !== undefined && b.dataset.dia !== undefined) { S.revErr = ''; S.revDia = ''; return repintar(); }
     if (b.dataset.err !== undefined) { S.revErr = S.revErr === b.dataset.err ? '' : b.dataset.err; return repintar(); }
     if (b.dataset.dia !== undefined) { S.revDia = S.revDia === b.dataset.dia ? '' : b.dataset.dia; return repintar(); }
     if (b.dataset.par) return hacer({ tipo: 'par', claveViaje: b.dataset.par, clavePesaje: b.dataset.pes, fecha: b.dataset.f }, 'Viaje asociado al pesaje');
     if (b.dataset.sp) { const n2 = await nota('Viaje sin pesaje'); if (n2 !== null) hacer({ tipo: 'sinPesaje', claveViaje: b.dataset.sp, fecha: b.dataset.f, nota: n2 }, 'Marcado: no pasó por la balanza'); return; }
     if (b.dataset.sinv) { const n2 = await nota('Pesaje sin viaje'); if (n2 !== null) hacer({ tipo: 'sinViaje', clavePesaje: b.dataset.sinv, fecha: b.dataset.f, nota: n2 }, 'Marcado: no corresponde a un viaje'); return; }
     if (b.dataset.des) return hacer({ id: b.dataset.des }, 'Decisión deshecha');
+    if (b.dataset.pk) { S.revPes = b.dataset.pk; return repintar(); }
+    if (b.dataset.corrd) { const q = C.pes.find(x => clavePesaje(x) === b.dataset.corrd); if (q) formCorreccionPesaje(q, { dominio: b.dataset.dom, motivo: 'Patente mal registrada en balanza (talonario ' + b.dataset.tal + ': ' + b.dataset.dom + ')' }); return; }
     if (b.dataset.corr) { const q = C.pes.find(x => clavePesaje(x) === b.dataset.corr) || (R.pesajes || []).find(x => clavePesaje(x) === b.dataset.corr); if (q) formCorreccionPesaje(q); return; }
     if (b.dataset.dc) { bloquear('Deshaciendo…'); try { await api('deshacerCorreccionPesaje', { id: b.dataset.dc }); invalidar(); toast('Corrección deshecha: volvió el dato original de la balanza', 'ok'); vRevision('cruce'); } catch (er) { toast(er.message, 'bad', 7000); } finally { desbloquear(); } return; }
     if (b.id === 'xLimp') { S.revSel = {}; return repintar(); }

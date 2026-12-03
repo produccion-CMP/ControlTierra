@@ -580,3 +580,15 @@ Pestaña nueva en Acopios → «Reparto de la playa». La usan el rol molienda y
 | Controles | Semáforo (rojo / amarillo / sugerencias / en orden) filtrable y tarjetas por sector; el detalle abre en ventana con «Ir a revisar». |
 
 - Actualizar: solo `web/` (caché `tierra-cevil-v40`). Apps Script sin cambios desde v26.
+
+## v28 · Revisión por tickets, Balance por nodo, Inicio con dato/estimado y menú de edición a la derecha
+
+| Cambio | Detalle |
+|---|---|
+| Revisión | Lo principal son los tickets de balanza sin talonario: lista a la izquierda; al elegir uno, 1) viajes del mismo camión (±1 día; libres primero, los ya cruzados muestran con qué ticket), 2) viajes sin ticket en horario parecido con otras patentes (caracteres distintos resaltados) con «Es este viaje» o «Corregir patente del ticket», 3) cargar el talonario que falta o «No es un viaje». Viajes sin ticket, diferencias, cruzados y decisiones quedan plegados. |
+| Tablero › Balance | Selector Playa / Silo: resumen, gráfico diario, evolución del stock (con capacidad, ajustes y vistos buenos), ajustes y detalle de un nodo a la vez. |
+| Gráficos grandes | Corregido: la clase `.lg` de la leyenda de Revisión (v27) achicaba los gráficos «Evolución de stocks» y «Conciliación diaria». |
+| Inicio › Abastecimiento | Grilla con filas por unidad (camiones/viajes, paladas, toneladas) y columnas Cantera → VIAJES A CEVIL → desde cantera / desde excavaciones (ancho proporcional) → Balanza → Ingreso a playa. Cada valor marcado DATO o ESTIMADO. Comparaciones gráficas: camiones de cantera ↔ viajes desde cantera, tickets ↔ viajes de talonarios e ingreso a playa dato vs estimado. |
+| Encabezado | Cargar, Revisión, Liquidación y Configuración a la derecha. |
+
+- Actualizar: solo `web/` (caché `tierra-cevil-v41`). Apps Script sin cambios desde v26.
