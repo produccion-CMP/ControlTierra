@@ -592,3 +592,16 @@ Pestaña nueva en Acopios → «Reparto de la playa». La usan el rol molienda y
 | Encabezado | Cargar, Revisión, Liquidación y Configuración a la derecha. |
 
 - Actualizar: solo `web/` (caché `tierra-cevil-v41`). Apps Script sin cambios desde v26.
+
+## v29 · Inicio en cascada, acopios por sector y mezcla
+
+| Cambio | Detalle |
+|---|---|
+| Inicio › Abastecimiento | Cascada en toneladas: cargado en cantera − viajes internos = cantera → CEVIL + excavaciones (+ otros) = viajes a CEVIL ± diferencia con la balanza = llega a CEVIL − rechazos = ingreso a playa. Barras llenas = dato, rayadas = estimado. Cada columna abre su detalle (datos y cómo se estima). Barra dato vs estimado con leyenda fuera de la barra. |
+| Tablero › Combustible | «Consumo diario por máquina» con columnas lado a lado. |
+| Acopios › Ingresos | Elegir tickets ya no vuelve la lista arriba. «Orígenes sin sector» arriba: elegís el sector y queda como regla. Asignación a mano con «recordar el origen». Solo cuenta como pendiente lo posterior al último ajuste. |
+| Acopios › Sectores | Cada sector define qué orígenes recibe (un origen va a un solo sector) y uno se marca como «mezcla y consumo». Al guardar se crea el acopio del sector si falta; al agotar un acopio se abre otro con las mismas reglas. |
+| Acopios › Mezcla y consumo | La proporción (receta) se elige por sector. Turnos de molienda sin proporción se descuentan del sector de mezcla. |
+| Servidor | Sectores suma columnas `origenes` y `mezcla`; acción `origenSector`. |
+
+- Actualizar: `Code.gs` y `Acopios.gs` (Informes.gs sin cambios desde v26), nueva versión de la implementación, `web/` (caché `tierra-cevil-v42`).

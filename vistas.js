@@ -915,7 +915,7 @@ function tabCombustible(c) {
     kpi('L por camión', vn(camiones ? litros / camiones : null, 1) + '<small>L</small>', nf(camiones) + ' camiones cargados', '', 'Gasoil ÷ camiones cargados por las palas (a planta + internos).') +
     kpi('Gasoil utilizable', vn(utilCis(cis)) + '<small>L</small>', 'total ' + nf(cis.nivel) + ' L − ' + nf(muertoCis(cis)) + ' L muertos' + (cis.consumoMedio ? ' · ≈ ' + nf(utilCis(cis) / cis.consumoMedio, 1) + ' días' : ''), cis.nivel < 0 || (cis.capacidad && cis.nivel > cis.capacidad * 1.05) ? 'bad' : '') +
     '</div><div class="grid g-21"><div>' + caja('chNivel', 'Nivel de la cisterna', 'Litros al cierre de cada día', 'lg') + '</div>' + gaugeCisterna(cis) + '</div>' +
-    '<div class="grid g2">' + caja('chMov', 'Entradas y salidas de la cisterna', 'Litros por día', '') + caja('chCons', 'Consumo diario por máquina', 'Litros cargados', '') + '</div>' +
+    '<div class="grid g2">' + caja('chMov', 'Entradas y salidas de la cisterna', 'Litros por día', '') + caja('chCons', 'Consumo diario por máquina', 'Litros cargados a cada máquina, una columna por máquina', '') + '</div>' +
     detIni('combustible', 'Litros por hora, resumen por máquina' + (S.ses ? ', consumo entre cargas y mediciones' : '')) + '<div class="grid g2">' + caja('chLh', 'Litros por hora de horómetro', 'Período seleccionado') +
     '<div class="card"><div class="card-h"><div class="t"><h3>Resumen por máquina</h3></div></div>' + tabla([['n', 'Máquina'], [r => nf(r.litros, 0), 'Litros', 'n'], [r => nf(r.hHor, 1), 'h horóm.', 'n'], [r => nf(r.lH, 1), 'L/h', 'n'],
       [r => nf(medianaDe(rg.filter(x => x.maquina === r.n && x.lh !== null && x.horas >= 2).map(x => x.lh)), 1), 'L/h por carga', 'n']], st.maqs.filter(x => x.litros > 0)) + '</div></div>' +
@@ -932,7 +932,7 @@ function tabCombustible(c) {
     { label: 'Entrada L', data: serie.map(d => d.entrada), backgroundColor: color(3) },
     { label: 'Salida L', data: serie.map(d => d.salida), backgroundColor: color(2) }
   ]);
-  grafico('chCons', 'bar', fd.map(fCorta), maqs.slice(0, 8).map((m, i) => ({ label: m, data: fd.map(f => sum(porDia[f].filter(x => x.maquina === m), x => x.litros)), backgroundColor: color(i + 1) })), { scales: { x: { stacked: true }, y: { stacked: true } } });
+  grafico('chCons', 'bar', fd.map(fCorta), maqs.slice(0, 8).map((m, i) => ({ label: m, data: fd.map(f => sum(porDia[f].filter(x => x.maquina === m), x => x.litros)), backgroundColor: color(i + 1) })), { scales: { x: { stacked: false }, y: { stacked: false, beginAtZero: true } }, datasets: { bar: { categoryPercentage: 0.8, barPercentage: 0.9 } } });
   grafico('chLh', 'bar', conL.map(x => x.n), [{ label: 'L/h', data: conL.map(x => x.lH), backgroundColor: color(4) }]);
   extrasCombustible(c, cis, comb.concat(R.cisternaCargas || []));
 }
@@ -1369,18 +1369,9 @@ function flujoInicio(o) {
   const n = o.nodo;
   const fila = (cls, ic, tit, sub, nodos) => '<div class="flujo-fila ' + cls + '"><div class="ff-h">' + ICON[ic] + '<b>' + tit + '</b><span>' + sub + '</span></div><div class="flujo f4 ' + cls + '"><svg class="lineas"></svg>' + nodos + '</div></div>';
   const tCamU = tCam || (b.viajes ? b.palViajes / b.viajes * o.tPal : 0);
-  const pC = b.viajes ? vCan / b.viajes : 0;
-  const pE = b.viajes ? vExc / b.viajes : 0;
-  const pO = b.viajes ? vOtr / b.viajes : 0;
   const estT = b.ingresoEst || 0;
   const rechX = b.excluyeRechazos ? (b.rechT || 0) : 0;
   const sinTk = Math.max(0, b.viajes - b.tickets);
-  const tag = d => d ? '<i class="ab-tg dato">dato</i>' : '<i class="ab-tg est">estimado</i>';
-  const cel = (v, u, d, nota, cls) => '<div class="ab-c ' + (d ? 'dato' : 'est') + ' ' + (cls || '') + '"><b>' + (d ? '' : '≈ ') + v + '<small> ' + u + '</small></b>' + tag(d) + (nota ? '<span>' + nota + '</span>' : '') + '</div>';
-  const vac = '<div class="ab-c vacio">—</div>';
-  const cab = (ic, t, sub, ruta, cls) => '<a class="ab-h ' + (cls || '') + '" href="' + ruta + '">' + ICON[ic] + '<b>' + t + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</a>';
-  const split = (a, e, ot) => '<div class="ab-sp">' + '<div class="ab-spi can" style="flex:' + Math.max(0.28, pC) + '">' + a + '</div><div class="ab-spi exc" style="flex:' + Math.max(0.28, pE) + '">' + e + '</div>' + (vOtr ? '<div class="ab-spi otr" style="flex:' + Math.max(0.2, pO) + '">' + ot + '</div>' : '') + '</div>';
-  const lane = (ic, t) => '<div class="ab-l">' + ic + '<span>' + t + '</span></div>';
   const cmp = (tit, a, la, bb, lb, nota) => {
     const mx = Math.max(a, bb, 1);
     const d = bb - a;
@@ -1389,28 +1380,62 @@ function flujoInicio(o) {
       '<div class="ab-br"><span class="l">' + la + '</span><span class="abar"><i class="a" style="width:' + (a / mx * 100) + '%"></i></span><b>' + nf(a) + '</b></div>' +
       '<div class="ab-br"><span class="l">' + lb + '</span><span class="abar"><i class="b" style="width:' + (bb / mx * 100) + '%"></i></span><b>' + nf(bb) + '</b></div>' + (nota ? '<small class="sub">' + nota + '</small>' : '') + '</div>';
   };
-  const totIng = (b.ingreso - rechX) + estT;
-  const comp = '<div class="ab-cmp abcomp"><div class="ab-ct"><b>Ingreso a playa: dato vs estimado</b><span class="ab-dif">' + (estT ? nf(estT / Math.max(totIng, 1) * 100, 0) + ' % estimado' : '100 % balanza') + '</span></div>' +
-    '<div class="ab-stk"><i class="d" style="flex:' + Math.max(0, b.ingreso - rechX) + '"><span>' + nf(b.ingreso - rechX) + ' t balanza</span></i>' + (estT ? '<i class="e" style="flex:' + estT + '"><span>≈ ' + nf(estT) + ' t</span></i>' : '') + '</div>' +
-    '<small class="sub">' + (estT ? nf(sinTk) + ' viajes de talonario sin ticket de balanza, estimados con sus paladas habituales × ' + nf(o.tPal, 1) + ' t/palada. Si todos tuvieran ticket, el ingreso sería igual a la balanza.' : 'Todos los viajes tienen ticket: el ingreso a planta es igual a la balanza.') + (rechX ? ' Se descuentan ' + nf(rechX) + ' t rechazadas.' : '') + (ultIng ? ' Último ingreso: ' + fMedia(ultIng) + '.' : '') + '</small></div>';
-  const r1 = '<div class="flujo-fila abas"><div class="ff-h">' + ICON.camion + '<b>Abastecimiento</b><span>cantera → viajes a CEVIL → balanza → ingreso a playa · <i class="ab-tg dato">dato</i> registrado · <i class="ab-tg est">estimado</i> calculado</span></div>' +
-    '<div class="ab-wrap"><div class="ab-g">' +
-    '<div class="ab-l ab-l0"></div>' + cab('cantera', 'Cantera', 'jornada de palas', '#/tablero/cantera') + cab('camion', 'Viajes a CEVIL', 'talonarios', '#/tablero/viajes', 'big') +
-    '<div class="ab-sp ab-sph"><a class="ab-spi can" style="flex:' + Math.max(0.28, pC) + '" href="#/tablero/viajes"><b>🏔️ Desde cantera</b><small>' + nf(pC * 100, 0) + ' %</small></a><a class="ab-spi exc" style="flex:' + Math.max(0.28, pE) + '" href="#/tablero/viajes"><b>⛏️ Desde excavaciones</b><small>' + nf(pE * 100, 0) + ' %</small></a>' + (vOtr ? '<a class="ab-spi otr" style="flex:' + Math.max(0.2, pO) + '" href="#/tablero/viajes"><b>Otros</b><small>' + nf(pO * 100, 0) + ' %</small></a>' : '') + '</div>' +
-    cab('balanza', 'Balanza', 'de ingreso', '#/revision') + cab('playa', 'Ingreso a playa', 'a la playa de molienda', '#/tablero/balance') +
-    lane('🚚', 'Camiones · viajes') +
-    cel(nf(b.unid), 'camiones', true, 'cargados en cantera') + cel(nf(b.viajes), 'viajes', true, (noPlanta ? '+' + nf(noPlanta) + ' internos/otros destinos' : 'con destino planta')) +
-    split(cel(nf(vCan), 'viajes', true), cel(nf(vExc), 'viajes', true), cel(nf(vOtr), 'viajes', true)) +
-    cel(nf(b.tickets), 'tickets', true, tCam ? nf(tCam, 1) + ' t/camión' : '') + (sinTk ? cel(nf(b.tickets) + ' + ' + nf(sinTk), 'camiones', false, sinTk + ' sin ticket') : cel(nf(b.tickets), 'camiones', true)) +
-    lane('🪣', 'Paladas') +
-    cel(nf(o.palPlanta), 'paladas', true, nf(o.tPal, 1) + ' t/palada' + (pxc ? ' · ' + nf(pxc, 1) + '/camión' : '')) + cel(nf(b.palViajes), 'paladas', false, 'paladas habituales de cada camión') + split(vac, vac, vac) + vac + vac +
-    lane('⚖️', 'Toneladas') +
-    cel(nf(tCan), 't', false, 'paladas × t/palada') + cel(nf(b.palViajes * o.tPal), 't', false, 'paladas × t/palada') +
-    split(cel(nf(vCan * tCamU), 't', false, 'proporción de viajes'), cel(nf(vExc * tCamU), 't', false, b.ingreso > 0 && tExc > 0 ? 'balanza − cantera ≈ ' + nf(tExc) + ' t' : 'proporción de viajes'), cel(nf(vOtr * tCamU), 't', false)) +
-    cel(nf(b.ingreso), 't', true, S.ses && b.rechT ? '<span class="rojo">' + nf(b.rechT) + ' t rechazadas</span>' : 'pesado') +
-    cel(nf(b.ingresoPlaya), 't', !estT, estT ? nf(b.ingreso - rechX) + ' t dato + ≈ ' + nf(estT) + ' t' : 'igual a balanza' + (rechX ? ' − rechazos' : ''), 'tot') +
-    '</div></div>' +
-    '<div class="ab-cmps">' + cmp('Cantera ↔ viajes desde cantera', b.unid, 'Camiones cargados (cantera)', vCan, 'Viajes desde cantera (talonarios)', vExc ? 'Los viajes desde excavaciones no pasan por la cantera.' : '') +
+  const B = Math.max(0, b.ingreso);
+  const llega = B + estT;
+  const totIng = llega - rechX;
+  const pctE = totIng > 0 ? estT / totIng * 100 : 0;
+  const comp = '<div class="ab-cmp abcomp"><div class="ab-ct"><b>Ingreso a playa: dato vs estimado</b><span class="ab-dif">' + (estT ? nf(pctE, pctE < 10 ? 1 : 0) + ' % estimado' : '100 % balanza') + '</span></div>' +
+    '<div class="ab-stk"><i class="d" style="flex:' + Math.max(0, B - rechX) + '"></i>' + (estT ? '<i class="e" style="flex:' + estT + ';min-width:6px"></i>' : '') + '</div>' +
+    '<div class="ab-stk-l"><span><i class="d"></i>' + nf(B - rechX) + ' t balanza (dato) · ' + nf(100 - pctE, pctE < 10 && pctE > 0 ? 1 : 0) + ' %</span>' + (estT ? '<span><i class="e"></i>≈ ' + nf(estT) + ' t estimado · ' + nf(pctE, pctE < 10 ? 1 : 0) + ' %</span>' : '') + '</div>' +
+    '<small class="sub">' + (estT ? nf(sinTk) + ' viajes de talonario sin ticket, estimados con sus paladas habituales × ' + nf(o.tPal, 1) + ' t/palada. Si todos tuvieran ticket, el ingreso sería igual a la balanza.' : 'Todos los viajes tienen ticket: el ingreso es igual a la balanza.') + (rechX ? ' Se descuentan ' + nf(rechX) + ' t rechazadas.' : '') + '</small></div>';
+  const tCargado = b.palCam * o.tPal;
+  const tCanCev = o.palPlanta * o.tPal;
+  const tInt = Math.max(0, tCargado - tCanCev);
+  const tExcW = vExc * tCamU;
+  const tOtrW = vOtr * tCamU;
+  const tViajes = tCanCev + tExcW + tOtrW;
+  const dBal = b.ingreso > 0 ? llega - tViajes : 0;
+  const pasos = [
+    { k: 'car', t: 'Cargado en cantera', v: tCargado, tipo: 'ini', est: true, cls: 'can', sub: nf(b.unid + b.internos) + ' camiones · ' + nf(b.palCam) + ' pal.',
+      det: [['Camiones cargados', nf(b.unid + b.internos) + ' (' + nf(b.unid) + ' a CEVIL + ' + nf(b.internos) + ' internos)', true], ['Paladas a camiones', nf(b.palCam), true], ['t por palada', nf(o.tPal, 2) + ' t (T_POR_PALADA_CANTERA)', false], ['Paladas por camión', pxc ? nf(b.palCam / Math.max(1, b.unid + b.internos), 1) : '–', false], ['Paladas a acopio interno', nf(b.palAco || 0) + ' (no se cargan en camión)', true]],
+      nota: 'Toneladas = paladas a camiones × t por palada. Es una estimación: el balde no siempre se llena igual y la humedad cambia la densidad.' },
+    tInt > 0 ? { k: 'int', t: 'Viajes internos', v: -tInt, tipo: 'dif', est: true, cls: 'int', sub: nf(b.internos) + ' viajes no van a CEVIL',
+      det: [['Viajes internos', nf(b.internos), true], ['Paladas prorrateadas', nf(b.palCam - o.palPlanta), false], ['Toneladas', '≈ ' + nf(tInt) + ' t', false]], nota: 'Camiones cargados en cantera que llevan la tierra a acopios internos de la cantera. Las paladas se reparten en proporción a los camiones.' } : null,
+    { k: 'cc', t: 'Cantera → CEVIL', v: tCanCev, tipo: 'sub', est: true, cls: 'can', sub: nf(vCan) + ' viajes desde cantera',
+      det: [['Camiones a CEVIL (parte de cantera)', nf(b.unid), true], ['Viajes desde cantera (talonarios)', nf(vCan), true], ['Diferencia', (vCan - b.unid >= 0 ? '+' : '') + nf(vCan - b.unid), false]], nota: 'Lo que sale de la cantera propia hacia la planta.' },
+    { k: 'exc', t: 'Excavaciones', v: tExcW, tipo: 'dif', est: true, cls: 'exc', sub: nf(vExc) + ' viajes de terceros',
+      det: [['Viajes desde excavaciones', nf(vExc), true], ['t por camión usado', nf(tCamU, 1) + ' t ' + (tCam ? '(promedio de balanza)' : '(paladas habituales)'), false], ['Toneladas', '≈ ' + nf(tExcW) + ' t', false]].concat(b.ingreso > 0 ? [['Otra estimación (balanza − cantera)', '≈ ' + nf(Math.max(0, b.ingreso - tCanCev)) + ' t', false]] : []),
+      nota: 'Excavaciones de terceros, por tiempo limitado: no hay datos de palas, solo los talonarios y la balanza.' },
+    vOtr ? { k: 'otr', t: 'Otros orígenes', v: tOtrW, tipo: 'dif', est: true, cls: 'otr', sub: nf(vOtr) + ' viajes', det: [['Viajes', nf(vOtr), true]], nota: 'Orígenes sin tipo (ni cantera ni excavación). Asignales tipo en Unificar y agrupar lugares.' } : null,
+    { k: 'via', t: 'Viajes a CEVIL', v: tViajes, tipo: 'sub', est: true, cls: 'via', sub: nf(b.viajes) + ' viajes',
+      det: [['Viajes a planta (talonarios)', nf(b.viajes), true], ['Desde cantera / excavaciones', nf(vCan) + ' / ' + nf(vExc) + (vOtr ? ' / otros ' + nf(vOtr) : ''), true], ['Otra estimación (paladas habituales)', '≈ ' + nf(b.palViajes * o.tPal) + ' t', false]].concat(noPlanta ? [['Viajes a otros destinos', nf(noPlanta), true]] : []), nota: 'Total estimado de lo que salió hacia la planta.' },
+    b.ingreso > 0 ? { k: 'dif', t: 'Diferencia con la balanza', v: dBal, tipo: 'dif', est: true, cls: dBal >= 0 ? 'pos' : 'neg', sub: (dBal >= 0 ? 'pesó más' : 'pesó menos') + ' que lo estimado',
+      det: [['Estimado de los viajes', '≈ ' + nf(tViajes) + ' t', false], ['Pesado + viajes sin ticket', nf(llega) + ' t', true], ['Diferencia', (dBal >= 0 ? '+' : '') + nf(dBal) + ' t (' + nf(tViajes ? dBal / tViajes * 100 : 0, 1) + ' %)', false]], nota: 'Cuánto se aleja la estimación por paladas de lo que realmente pesó la balanza. Si es grande y constante, conviene recalibrar la t por palada de cantera.' } : null,
+    { k: 'lle', t: 'Llega a CEVIL', v: llega, tipo: 'sub', est: false, mix: estT, cls: 'bal', sub: nf(b.tickets) + ' tickets' + (sinTk ? ' + ' + nf(sinTk) + ' sin ticket' : ''),
+      det: [['Pesado en balanza', nf(B) + ' t · ' + nf(b.tickets) + ' tickets', true], ['Viajes sin ticket (estimado)', estT ? '≈ ' + nf(estT) + ' t · ' + nf(sinTk) + ' viajes' : '—', false], ['t por camión pesado', tCam ? nf(tCam, 1) + ' t' : '–', true]], nota: 'Dato de la balanza de ingreso; solo se estima lo de los viajes que no tienen ticket.' },
+    rechX ? { k: 'rec', t: 'Rechazos', v: -rechX, tipo: 'dif', est: false, cls: 'neg', sub: 'no ingresan a la playa', det: [['Toneladas rechazadas', nf(rechX) + ' t', true]], nota: 'Camiones con calidad «Rechazado»: se excluyen del stock (EXCLUIR_RECHAZADOS).' } : null,
+    { k: 'ing', t: 'Ingreso a playa', v: totIng, tipo: 'sub', est: false, mix: estT, cls: 'ing', sub: ultIng ? 'último ' + fCorta(ultIng) : '',
+      det: [['Ingreso total', nf(totIng) + ' t', !estT], ['Dato (balanza)', nf(B - rechX) + ' t · ' + nf(100 - pctE, 1) + ' %', true], ['Estimado', nf(estT) + ' t · ' + nf(pctE, 1) + ' %', false], ['≈ m³', nf(totIng / b.densidad), false]], nota: 'Es lo que se suma a la playa de molienda.' }
+  ].filter(Boolean);
+  let run = 0;
+  pasos.forEach(p => { if (p.tipo === 'dif') { p.y0 = run; run += p.v; p.y1 = run; } else { p.y0 = 0; p.y1 = p.v; run = p.v; } });
+  const top = Math.max(1, ...pasos.map(p => Math.max(p.y0, p.y1)));
+  const H = 190;
+  const px = v => Math.max(0, v) / top * H;
+  const cas = '<div class="cas-w"><div class="cas">' + pasos.map((p, i) => {
+    const lo = Math.min(p.y0, p.y1);
+    const hi = Math.max(p.y0, p.y1);
+    const h = Math.max(2, px(hi) - px(lo));
+    const val = (p.tipo === 'dif' ? (p.v >= 0 ? '+' : '−') : '') + (p.est ? '≈ ' : '') + nf(Math.abs(p.v));
+    const mixH = p.mix && p.v > 0 ? Math.max(3, p.mix / p.v * h) : 0;
+    return '<button class="cas-c ' + p.tipo + ' ' + p.cls + (p.est ? ' est' : ' dato') + (S.casSel === p.k ? ' on' : '') + '" data-cas="' + p.k + '"><span class="cas-a" style="height:' + H + 'px">' +
+      '<i class="cas-b" style="bottom:' + px(lo) + 'px;height:' + h + 'px">' + (mixH ? '<i class="cas-m" style="height:' + mixH + 'px"></i>' : '') + '</i>' +
+      '<span class="cas-v" style="bottom:' + (px(hi) + 4) + 'px">' + val + '<small> t</small></span>' + (i < pasos.length - 1 ? '<i class="cas-l" style="bottom:' + px(p.y1) + 'px"></i>' : '') + '</span>' +
+      '<span class="cas-t">' + (p.tipo === 'sub' && i ? '= ' : p.tipo === 'dif' ? (p.v >= 0 ? '+ ' : '− ') : '') + p.t + '</span><span class="cas-s">' + p.sub + '</span><i class="ab-tg ' + (p.mix ? 'dato' : p.est ? 'est' : 'dato') + '">' + (p.mix ? 'dato + est.' : p.est ? 'estimado' : 'dato') + '</i><span class="cas-mas">' + ICON.der + '</span></button>';
+  }).join('') + '</div></div>';
+  const det = pasos.map(sel => '<div class="cas-det" data-casd="' + sel.k + '"' + (S.casSel === sel.k ? '' : ' hidden') + '><div class="cas-det-h"><b>' + sel.t + '</b><span class="sub">' + sel.nota + '</span><button class="btn icon sm" data-cas="' + sel.k + '">✕</button></div><div class="cas-det-g">' + sel.det.map(d => '<div class="' + (d[2] ? 'dato' : 'est') + '"><span>' + d[0] + '</span><b>' + d[1] + '</b><i class="ab-tg ' + (d[2] ? 'dato' : 'est') + '">' + (d[2] ? 'dato' : 'estimado') + '</i></div>').join('') + '</div></div>').join('') + '<div class="sub cas-ayuda"' + (S.casSel ? ' hidden' : '') + '>▸ Tocá una columna para ver de dónde sale cada número.</div>';
+  const r1 = '<div class="flujo-fila abas" id="casFila"><div class="ff-h">' + ICON.camion + '<b>Abastecimiento</b><span>de la cantera y las excavaciones a la playa · <i class="ab-tg dato">dato</i> registrado · <i class="ab-tg est">estimado</i> calculado</span></div>' + cas + det +
+    '<div class="ab-cmps">' + cmp('Cantera ↔ viajes desde cantera', b.unid, 'Camiones a CEVIL (cantera)', vCan, 'Viajes desde cantera (talonarios)', '') +
     cmp('Balanza ↔ talonarios', b.tickets, 'Tickets de balanza', b.viajes, 'Viajes a CEVIL (talonarios)', difVT ? '<a class="lnk" href="#/revision">Ver qué no cruza →</a>' : '') + comp + '</div></div>';
   const r2 = fila('mol', 'molienda', 'Molienda', 'stock de playa → molienda → silo → producción',
     n('playa', 'playa', 'Playa', o.sp.v, ln(o.sp.m3) + (b.stockPlaya !== null ? ln('≈ ' + nf(b.stockPlaya / b.densidad / o.m3p) + ' paladas') : '') + o.delta(o.dP, o.ultimo ? 'en el día' : 'en ' + o.dias + ' días') +
@@ -1421,3 +1446,15 @@ function flujoInicio(o) {
     n('produccion', 'ladrillo', 'A producción', vn(b.siloOut) + '<small> t</small>', ln(nf(b.siloPal) + ' paladas', 'del silo') + '<span class="nl sec">× ' + nf(b.fSilo, 2) + ' t/palada de molienda</span>', '#/tablero/balance'));
   return '<div class="card flujo-card">' + r1 + r2 + '<div class="flujo-leg"><span class="nbadge mv">Movimiento</span><span>tierra que pasó por esa etapa en el período (se suma)</span><span class="nbadge st">Stock</span><span>tierra que hay al ' + o.alF + ' (es una foto, no se suma)</span><span class="pt"></span><span>sentido del flujo</span></div></div>';
 }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-cas]');
+  if (!b) return;
+  const f = b.closest('#casFila');
+  if (!f) return;
+  S.casSel = S.casSel === b.dataset.cas ? '' : b.dataset.cas;
+  $$('.cas-c', f).forEach(x => x.classList.toggle('on', x.dataset.cas === S.casSel));
+  $$('[data-casd]', f).forEach(x => { x.hidden = x.dataset.casd !== S.casSel; });
+  const ay = $('.cas-ayuda', f);
+  if (ay) ay.hidden = !!S.casSel;
+});
