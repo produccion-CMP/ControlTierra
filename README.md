@@ -605,3 +605,14 @@ Pestaña nueva en Acopios → «Reparto de la playa». La usan el rol molienda y
 | Servidor | Sectores suma columnas `origenes` y `mezcla`; acción `origenSector`. |
 
 - Actualizar: `Code.gs` y `Acopios.gs` (Informes.gs sin cambios desde v26), nueva versión de la implementación, `web/` (caché `tierra-cevil-v42`).
+
+## v30 · Acopios en una sola pantalla, mezcla como consumo proporcional y editor de plano por arrastre
+
+| Cambio | Detalle |
+|---|---|
+| Mezcla | El sector de mezcla y consumo no tiene stock propio: cada palada al cajón de molienda se descuenta de los sectores puros según la proporción vigente (o de uno solo, si así se define desde una fecha). La proporción se elige por sector; al agotar un acopio, la proporción sigue en el nuevo acopio del mismo sector. |
+| Pantalla única | Plano + panel: mezcla para molienda, camiones sin sector (asignar origen → sector) y lista de sectores; al tocar un sector, su detalle (stock, ingresos, consumo, calidad, orígenes que recibe). Plegados abajo: camiones que ingresaron, salidas e historial, foto inicial. |
+| Editor de plano | Herramientas Pintar (arrastrar), Rectángulo, Mover (sector completo) y Borrar; color y nombre por sector; marca de sector de mezcla. Funciona con mouse y pantalla táctil. |
+| Servidor | `guardarReceta` acepta componentes por sector; el sector de mezcla sin orígenes no crea acopio; se quitó el consumo por defecto del sector de mezcla; `continuarRecetas_` al agotar. |
+
+- Actualizar: `Acopios.gs` (y `Code.gs` de la v29 si no se subió), nueva versión de la implementación, `web/` (caché `tierra-cevil-v43`).

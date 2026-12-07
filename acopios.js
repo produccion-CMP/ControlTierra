@@ -59,11 +59,12 @@ function planoSVG(E, op) {
     const cs = celdasDe(s);
     if (!cs.length) return;
     const a = acopioActivo(E, s.id);
-    const col = a ? COLOR_ESTADO_ACOPIO[a.estado] || COLOR_ESTADO_ACOPIO[''] : '#cbd5e1';
+    const mzs = esVerdadF(s.mezcla);
+    const col = mzs && !a ? '#a78bfa' : a ? COLOR_ESTADO_ACOPIO[a.estado] || COLOR_ESTADO_ACOPIO[''] : '#cbd5e1';
     h += '<g class="sec ' + (o.sel === s.id ? 'sel' : '') + '" data-sec="' + s.id + '">' + cs.map(c => { const q = celdaXY(c); return '<rect x="' + q.x + '" y="' + q.y + '" width="' + (C + 0.4) + '" height="' + (C + 0.4) + '" style="fill:' + col + '"/>'; }).join('');
     h += '<path class="borde" d="' + bordeCeldas(cs) + '" style="stroke:' + color(s, i) + '"/>';
     const p = centro(cs);
-    h += '<text class="lbl" x="' + p.x + '" y="' + (p.y - 1) + '" text-anchor="middle">' + esc(s.nombre) + '</text><text class="lbl2" x="' + p.x + '" y="' + (p.y + 11) + '" text-anchor="middle">' + (a ? nf(a.stock) + ' t' : 'libre') + '</text>';
+    h += '<text class="lbl" x="' + p.x + '" y="' + (p.y - 1) + '" text-anchor="middle">' + esc(s.nombre) + '</text><text class="lbl2" x="' + p.x + '" y="' + (p.y + 11) + '" text-anchor="middle">' + (a ? nf(a.stock) + ' t' : mzs ? '🔀 mezcla' : 'libre') + '</text>';
     if (a && a.calidadGral) { const q0 = cs.map(celdaXY).sort((u, w) => u.y - w.y || u.x - w.x)[0]; h += '<circle class="calp" cx="' + (q0.x + 6) + '" cy="' + (q0.y + 6) + '" r="4.2" style="fill:' + (CAL_GRAL_COLOR[a.calidadGral] || '#64748b') + '"><title>Calidad ' + esc(a.calidadGral) + '</title></circle>'; }
     h += '<title>' + esc(s.nombre) + ' (' + cs.map(nomCelda).join(', ') + ')' + (a ? ' · ' + esc(a.nombre) + ' · ' + nf(a.stock) + ' t · ' + a.estado : ' · sin acopio') + '</title></g>';
   });
@@ -247,74 +248,282 @@ async function vAcopios(tab) {
   const E = await api('acopios');
   if (!ok()) return;
   S.acopios = E;
-  const t = ['plano', 'reparto', 'descargas', 'consumos', 'sectores'].indexOf(tab) >= 0 ? tab : 'plano';
-  const tabs = [['plano', 'Plano y stock']];
-  if (puede('acopios') || puede('acopiosConsumo')) tabs.push(['descargas', 'Ingresos']);
-  if (puede('acopiosConsumo')) tabs.push(['consumos', 'Mezcla y consumo']);
-  if (puede('acopiosConsumo')) tabs.push(['reparto', 'Foto inicial']);
-  if (puede('acopiosConsumo')) tabs.push(['sectores', 'Sectores']);
-  const dn = E.densidad || 1.4;
-  app().innerHTML = '<div class="vista"><div class="hero"><div><div class="eyebrow">Playa de molienda</div><h1>Acopios</h1><p class="sub">Cada sector recibe los camiones de sus orígenes; la molienda se alimenta desde el sector de mezcla y consumo.</p></div><div id="segAc"></div></div>' +
-    (S.ses ? E.avisos : []).map(a => '<div class="alert ' + a[0] + '">' + ICON.alerta + '<div>' + esc(a[1]) + '</div></div>').join('') + '<div id="acCont"></div></div>';
-  segmento($('#segAc'), tabs, t, k => { location.hash = '#/acopios/' + k; }, true);
-  const c = $('#acCont');
-  if (t === 'plano') return pintarPlanoAcopios(c, E, dn);
-  if (t === 'reparto' && puede('acopiosConsumo')) return pintarReparto(c, E, dn);
-  if (t === 'descargas') return pintarDescargas(c, E);
-  if (t === 'consumos') return pintarConsumos(c, E, dn);
-  return puede('acopiosConsumo') ? pintarSectores(c, E) : pintarPlanoAcopios(c, E, dn);
+  if (tab === 'sectores' && puede('acopiosConsumo')) S.acEdit = true;
+  const abrir = ['descargas', 'consumos', 'reparto'].indexOf(tab) >= 0 ? tab : '';
+  pintarAcopios(E, abrir);
 }
 
-function pintarPlanoAcopios(c, E, dn) {
-  const activos = E.acopios.filter(a => a.estado !== 'Agotado');
-  const sinSect = !E.sectores.length;
-  c.innerHTML = '<div class="kpis stagger">' + kpi('En acopios', vn(E.totalAcopios) + '<small>t</small>', '≈ ' + nf(E.totalAcopios / dn) + ' m³ · ' + activos.length + ' activos', 'kacc') +
-    kpi('Sin ubicar', E.sinUbicar === null ? 'sin dato' : vn(E.sinUbicar) + '<small>t</small>', 'de ' + (E.stockPlaya === null ? '–' : nf(E.stockPlaya)) + ' t de la playa' + (puede('acopiosConsumo') ? ' · <a href="#/acopios/reparto">repartir</a>' : ''), E.sinUbicar !== null && E.sinUbicar < -1 ? 'bad' : E.sinUbicar > 1 ? 'warn' : 'ok') +
-    kpi('t por palada', vn(E.fMol, 2), nf(E.m3Palada) + ' m³ de balde · ' + nf(dn, 2) + ' t/m³') +
-    kpi('Turnos sin sector', vn(E.sinAsignar.length), E.mezcla ? 'el resto va al sector de mezcla' : 'molienda sin asignar', E.sinAsignar.length ? 'warn' : 'ok') + '</div>' +
-    avisoViejos(E) + (sinSect ? '<div class="alert info">' + ICON.infoI + '<div>Todavía no hay sectores dibujados. ' + (puede('acopiosConsumo') ? '<a href="#/acopios/sectores">Dibujalos en el plano</a>.' : 'El responsable de molienda o el administrador tiene que dibujarlos.') + '</div></div>' : '') +
-    '<div class="grid g-21" style="align-items:start"><div class="card plano-card"><div class="card-h"><div class="t"><h3>Plano</h3><div class="sub">Vista recta de la playa · tocá un sector para ver su acopio</div></div><div class="row" style="gap:8px">' + botonFoto() +
-    '</div></div>' + planoSVG(E, {}) +
-    '<div class="leg">' + Object.keys(COLOR_ESTADO_ACOPIO).filter(Boolean).map(k => '<span class="sw" style="--c:' + COLOR_ESTADO_ACOPIO[k] + '"></span>' + k).join('') + '<span class="sw" style="--c:#cbd5e1"></span>Libre</div></div>' +
-    '<div class="col" id="acLista" style="gap:12px">' + E.sectores.map(s => tarjetaSector(E, s, dn)).join('') + '</div></div>';
+function recetaVigente(E) {
+  return (E.recetas || []).find(r => !r.hasta || r.hasta >= hoy()) || null;
+}
+
+function colorSector(E, sid) {
+  const i = E.sectores.findIndex(s => s.id === sid);
+  return i < 0 ? '#9ca3af' : E.sectores[i].color || COLORES_SECTOR[i % COLORES_SECTOR.length];
+}
+
+function barraMezcla(E, r) {
+  const comps = r ? r.componentes : [];
+  if (!comps.length) return '';
+  return '<div class="mz-bar">' + comps.map(x => { const a = E.acopios.find(y => y.id === x.acopio); const s = a ? sectorDe(E, a) : null; return '<span style="flex:' + x.pct + ';background:' + (s ? colorSector(E, s.id) : '#9ca3af') + '" title="' + esc(s ? s.nombre : nomAc(E, x.acopio)) + '"><b>' + esc(s ? s.nombre : nomAc(E, x.acopio)) + '</b><small>' + nf(x.partes, 1).replace(/,0$/, '') + ' · ' + nf(x.pct, 0) + ' %</small></span>'; }).join('') + '</div>';
+}
+
+function pintarAcopios(E, abrir) {
+  const dn = E.densidad || 1.4;
+  const editar = S.acEdit && puede('acopiosConsumo');
+  const avisos = S.ses ? E.avisos : [];
+  app().innerHTML = '<div class="vista ac-u"><div class="hero"><div><div class="eyebrow">Playa de molienda</div><h1>Acopios</h1><p class="sub">Cada sector recibe los camiones de sus orígenes. La molienda consume desde el sector de mezcla, en la proporción elegida de los sectores puros.</p></div>' +
+    '<div class="row" style="gap:8px">' + botonFoto() + (puede('acopiosConsumo') ? '<button class="btn' + (editar ? ' pri' : '') + '" id="acEd">' + (editar ? ICON.ok + 'Terminar edición' : ICON.editar + 'Editar plano') + '</button>' : '') + '</div></div>' +
+    (avisos.length ? '<div class="ac-av">' + avisos.slice(0, 2).map(a => '<div class="alert ' + a[0] + '">' + ICON.alerta + '<div>' + esc(a[1]) + '</div></div>').join('') + (avisos.length > 2 ? '<details><summary class="sub">' + (avisos.length - 2) + ' aviso(s) más</summary>' + avisos.slice(2).map(a => '<div class="alert ' + a[0] + '">' + ICON.alerta + '<div>' + esc(a[1]) + '</div></div>').join('') + '</details>' : '') + '</div>' : '') +
+    '<div class="ac-kp"><div><span>En sectores</span><b>' + nf(E.totalAcopios) + ' t</b></div><div class="' + (E.sinUbicar !== null && E.sinUbicar < -1 ? 'bad' : '') + '"><span>Sin ubicar</span><b>' + (E.sinUbicar === null ? '–' : nf(E.sinUbicar) + ' t') + '</b></div><div><span>Stock playa</span><b>' + (E.stockPlaya === null ? '–' : nf(E.stockPlaya) + ' t') + '</b></div><div><span>t por palada</span><b>' + nf(E.fMol, 2) + '</b></div></div>' +
+    avisoViejos(E) + '<div class="ac-main" id="acMain"></div>' +
+    '<div class="ac-mas">' + (puede('acopios') || puede('acopiosConsumo') ? '<details class="card mas-sec" data-sec="descargas"' + (abrir === 'descargas' ? ' open' : '') + '><summary><b>🎫 Camiones que ingresaron</b><span class="sub">Tickets por sector, asignación a mano</span></summary><div class="mas-c"></div></details>' : '') +
+    (puede('acopiosConsumo') ? '<details class="card mas-sec" data-sec="consumos"' + (abrir === 'consumos' ? ' open' : '') + '><summary><b>♻️ Salidas, correcciones e historial</b><span class="sub">Tierra a relleno, traslados, consumos manuales</span></summary><div class="mas-c"></div></details>' +
+      '<details class="card mas-sec" data-sec="reparto"' + (abrir === 'reparto' ? ' open' : '') + '><summary><b>📷 Foto inicial</b><span class="sub">Cuánto hay en cada sector después de un ajuste de stock</span></summary><div class="mas-c"></div></details>' : '') + '</div></div>';
+  if ($('#acEd')) $('#acEd').onclick = () => { S.acEdit = !S.acEdit; S.acSel = ''; pintarAcopios(E, ''); };
+  if (editar) editorPlano($('#acMain'), E); else vistaPlano($('#acMain'), E, dn);
+  const cargarSec = d => {
+    const cont = $('.mas-c', d);
+    if (cont.dataset.ok) return;
+    cont.dataset.ok = '1';
+    if (d.dataset.sec === 'descargas') pintarDescargas(cont, E);
+    if (d.dataset.sec === 'consumos') pintarConsumos(cont, E, dn, { sinReceta: true });
+    if (d.dataset.sec === 'reparto') pintarReparto(cont, E, dn);
+  };
+  $$('.mas-sec').forEach(d => { d.addEventListener('toggle', () => { if (d.open) cargarSec(d); }); if (d.open) { cargarSec(d); setTimeout(() => d.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200); } });
+}
+
+function vistaPlano(c, E, dn) {
+  const sel = E.sectores.find(s => s.id === S.acSel) || null;
+  c.innerHTML = '<div class="ac-g"><div class="card plano-card">' + planoSVG(E, { sel: sel ? sel.id : '' }) +
+    '<div class="leg">' + Object.keys(COLOR_ESTADO_ACOPIO).filter(k => k && k !== 'Agotado').map(k => '<span class="sw" style="--c:' + COLOR_ESTADO_ACOPIO[k] + '"></span>' + k).join('') + '<span class="sw" style="--c:#cbd5e1"></span>Libre<span class="sw" style="--c:#a78bfa"></span>Mezcla</div>' +
+    (!E.sectores.length ? '<div class="alert info mt">' + ICON.infoI + '<div>Todavía no hay sectores. ' + (puede('acopiosConsumo') ? 'Tocá «Editar plano» y dibujalos arrastrando sobre la playa.' : 'Los dibuja el responsable de molienda.') + '</div></div>' : '') + '</div>' +
+    '<div class="ac-panel" id="acPanel">' + (sel ? panelSector(E, sel, dn) : panelGeneral(E, dn)) + '</div></div>';
   stagger(c);
-  contar(c);
-  $$('.plano .sec', c).forEach(g => { g.onclick = () => { const el = $('#sec-' + g.dataset.sec); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); } }; });
-  if ($('#bMezcla')) $('#bMezcla').onclick = () => formMezcla(E);
-  enlazarFoto(c, () => pintarPlanoAcopios(c, E, dn));
+  enlazarFoto(c, () => vistaPlano(c, E, dn));
+  $$('.plano .sec', c).forEach(g => { g.onclick = () => { S.acSel = S.acSel === g.dataset.sec ? '' : g.dataset.sec; vistaPlano(c, E, dn); }; });
+  if (!sel) cargarPendientes(E);
   c.onclick = async e => {
-    const b = e.target.closest('button[data-acc]');
+    const b = e.target.closest('[data-acc], [data-selsec]');
     if (!b) return;
-    const sid = b.dataset.sec;
+    if (b.dataset.selsec !== undefined) { S.acSel = b.dataset.selsec; return vistaPlano(c, E, dn); }
     const a = E.acopios.find(x => x.id === b.dataset.id) || null;
-    if (b.dataset.acc === 'armar') return formAcopio(E, sid, null);
-    if (b.dataset.acc === 'editar') return formAcopio(E, sid, a);
-    if (b.dataset.acc === 'ver') return detalleAcopio(E, a, dn);
-    if (b.dataset.acc === 'agotar' && await confirmar('Acopio agotado', '¿Marcar «' + esc(a.nombre) + '» como agotado? El cálculo dice que quedan ' + nf(a.stock) + ' t.', 'Agotado', true)) {
-      try { await escribir('estadoAcopio', { id: a.id, estado: 'Agotado' }, 'Acopio agotado'); toast('Acopio agotado', 'ok'); vAcopios('plano'); } catch (er) { toast(er.message, 'bad'); }
+    const acc = b.dataset.acc;
+    if (acc === 'mezcla') return formProporcion(E);
+    if (acc === 'armar') return formAcopio(E, b.dataset.sec, null);
+    if (acc === 'editar') return formAcopio(E, b.dataset.sec, a);
+    if (acc === 'ver') return detalleAcopio(E, a, dn);
+    if (acc === 'recibe') {
+      const s = E.sectores.find(x => x.id === b.dataset.sec);
+      const r = $$('#pRec input:checked').map(x => x.value);
+      const filas = E.sectores.map(x => Object.assign({}, x, { origenes: x.id === s.id ? r.join(';') : String(x.origenes || '').split(';').filter(y => y && (y[0] !== 'L' || r.indexOf(y) < 0)).join(';'), mezcla: esVerdadF(x.mezcla) }));
+      try { const rr = await escribir('guardarSectores', { filas: filas }, 'Orígenes del sector'); toast('Orígenes guardados' + (rr && rr.creados ? ' · acopio creado' : ''), 'ok'); vAcopios(''); } catch (er) { toast(er.message, 'bad', 7000); }
+      return;
     }
-    if (b.dataset.acc === 'consumo') { S.acopioSel = a.id; location.hash = '#/acopios/consumos'; }
+    if (acc === 'agotar' && await confirmar('Acopio agotado', '¿Marcar «' + esc(a.nombre) + '» como agotado? El cálculo dice que quedan ' + nf(a.stock) + ' t. Si el sector tiene orígenes, se abre uno nuevo.', 'Agotado', true)) {
+      try { await escribir('estadoAcopio', { id: a.id, estado: 'Agotado' }, 'Acopio agotado'); toast('Acopio agotado', 'ok'); vAcopios(''); } catch (er) { toast(er.message, 'bad'); }
+    }
+  };
+  $('#acPanel').addEventListener('change', e => { const ch = e.target; if (ch.type === 'checkbox' && ch.closest('#pRec')) ch.closest('.cor-chip').classList.toggle('on', ch.checked); });
+}
+
+function panelGeneral(E, dn) {
+  const vig = recetaVigente(E);
+  const mz = E.mezcla ? E.sectores.find(s => s.id === E.mezcla.sector) : null;
+  const filas = E.sectores.map(s => {
+    const a = acopioActivo(E, s.id);
+    const mzs = esVerdadF(s.mezcla);
+    const cap = a && a.base > 0 ? Math.max(0, Math.min(100, a.stock / a.base * 100)) : 0;
+    return '<button class="ac-row" data-selsec="' + s.id + '"><span class="sw" style="background:' + colorSector(E, s.id) + '"></span><span class="n"><b>' + esc(s.nombre) + '</b><small>' + (mzs ? '🔀 mezcla y consumo' : a ? esc(recibeTxt(a)) : (s.origenes ? 'sin acopio' : 'sin orígenes')) + '</small></span>' +
+      (mzs ? '<span class="v sub">' + (vig ? 'en uso' : '—') + '</span>' : a ? '<span class="v"><b>' + nf(a.stock) + ' t</b><i class="mini"><i style="width:' + cap + '%;background:' + (COLOR_ESTADO_ACOPIO[a.estado] || '#999') + '"></i></i></span>' : '<span class="v sub">libre</span>') + '</button>';
+  }).join('');
+  return '<div class="card mz-card"><div class="card-h"><div class="t"><h3>🔀 Mezcla para molienda</h3><div class="sub">' + (mz ? 'Se arma en «' + esc(mz.nombre) + '» y ' : '') + 'consume de los sectores en esta proporción de paladas</div></div>' + (puede('acopiosConsumo') ? '<button class="btn sm" data-acc="mezcla">' + (vig ? 'Cambiar' : 'Definir') + '</button>' : '') + '</div>' +
+    (vig ? barraMezcla(E, vig) + '<div class="sub mt">Desde ' + fCorta(vig.desde) + ' ' + (vig.turnoDesde || '') + (vig.hasta ? ' hasta ' + fCorta(vig.hasta) : ' · sigue') + ' · ' + nf(vig.paladas) + ' paladas consumidas</div>' : '<div class="alert warn">' + ICON.alerta + '<div>Sin proporción: la molienda no se descuenta de ningún sector. Definila (puede ser un solo sector).</div></div>') + '</div>' +
+    '<div id="acPend"></div>' +
+    '<div class="card"><div class="card-h"><div class="t"><h3>Sectores</h3><div class="sub">Tocá uno (acá o en el plano) para ver su detalle</div></div></div><div class="ac-rows">' + (filas || vacio('Sin sectores.')) + '</div></div>';
+}
+
+function panelSector(E, s, dn) {
+  const a = acopioActivo(E, s.id);
+  const ult = acopioDeSector(E, s.id);
+  const mzs = esVerdadF(s.mezcla);
+  const vig = recetaVigente(E);
+  const pct = a && a.base > 0 ? Math.max(0, Math.min(100, a.stock / a.base * 100)) : 0;
+  const editRec = puede('acopiosConsumo');
+  let h = '<div class="card ps-card" style="--sc:' + colorSector(E, s.id) + '"><div class="ps-h"><button class="btn icon sm" data-selsec="">←</button><span class="sw" style="background:' + colorSector(E, s.id) + '"></span><div><h3>' + esc(s.nombre) + '</h3><div class="sub">' + (mzs ? '🔀 Sector de mezcla y consumo' : a ? esc(a.nombre) + ' · ' + esc(a.estado) : 'Libre') + '</div></div></div>';
+  if (mzs) {
+    h += '<p class="sub">Acá se arma la mezcla con la pala. La molienda consume desde este sector y cada palada se descuenta de los sectores puros en la proporción elegida.</p>' + (vig ? barraMezcla(E, vig) : '<div class="alert warn">' + ICON.alerta + '<div>Sin proporción definida.</div></div>') + (editRec ? '<div class="row mt"><button class="btn sm pri" data-acc="mezcla">' + (vig ? 'Cambiar proporción' : 'Definir proporción') + '</button></div>' : '');
+  }
+  if (a) {
+    h += '<div class="ps-stock"><b>' + nf(a.stock) + '<small> t</small></b><span>≈ ' + nf(a.stock / dn) + ' m³ · ≈ ' + nf(a.stock / E.fMol) + ' paladas</span></div><div class="barra"><span style="width:' + pct + '%"></span></div>' +
+      '<div class="ps-kv"><div><span>Ingresó</span><b>' + nf(a.base) + ' t</b><small>' + (a.ubicadoFecha ? 'foto ' + fCorta(a.ubicadoFecha) + ' + ' : '') + nf(a.camiones) + ' camiones</small></div><div><span>Consumido</span><b>' + nf(a.consumoT) + ' t</b><small>' + nf(a.consumoPaladas) + ' paladas</small></div><div><span>Calidad</span><b>' + (a.calidadGral ? esc(a.calidadGral) : '–') + '</b><small>' + (a.muestras ? a.muestras + ' muestras' : 'sin muestras') + '</small></div></div>' +
+      '<div class="row mt" style="gap:6px"><button class="btn sm" data-acc="ver" data-id="' + a.id + '">Detalle</button>' + (puede('acopios') ? '<button class="btn sm" data-acc="editar" data-id="' + a.id + '" data-sec="' + s.id + '">' + ICON.editar + 'Calidad y datos</button>' : '') + (puede('acopiosConsumo') ? '<button class="btn sm dan" data-acc="agotar" data-id="' + a.id + '">Agotado</button>' : '') + '</div>';
+  } else if (!mzs) {
+    h += '<p class="sub">' + (ult ? 'Último acopio: ' + esc(ult.nombre) + ' (agotado ' + fCorta(ult.agotado) + ').' : 'Todavía sin acopio.') + ' Elegí qué orígenes recibe y se arma solo.</p>' + (puede('acopios') ? '<button class="btn sm" data-acc="armar" data-sec="' + s.id + '">+ Armar a mano</button>' : '');
+  }
+  if (!mzs || s.origenes) h += '<div class="ps-rec"><h4>📍 Recibe</h4>' + (editRec ? '<div id="pRec">' + recibeChips(E, { recibe: s.origenes }) + '</div><div class="row mt"><button class="btn sm pri" data-acc="recibe" data-sec="' + s.id + '">' + ICON.guardar + 'Guardar orígenes</button></div>' : '<div class="sub">' + (String(s.origenes || '').split(';').filter(Boolean).map(r => esc(r.slice(2))).join(' · ') || 'nada') + '</div>') + '</div>';
+  return h + '</div>';
+}
+
+async function cargarPendientes(E) {
+  const el = $('#acPend');
+  if (!el || !(puede('acopios') || puede('acopiosConsumo'))) return;
+  const desde = E.corte ? E.corte.fecha : addDias(hoy(), -30);
+  let filas;
+  try { filas = await api('descargasAcopio', { desde: desde, hasta: hoy() }); } catch (e) { return; }
+  if (!$('#acPend')) return;
+  const pend = filas.filter(f => !f.acopio && f.como !== 'excluido');
+  if (!pend.length) { el.innerHTML = ''; return; }
+  const g = {};
+  pend.forEach(f => { const k = f.origen || ''; (g[k] = g[k] || { origen: k, n: 0, t: 0 }); g[k].n++; g[k].t += f.neto; });
+  const l = Object.keys(g).map(k => g[k]).sort((a, b) => b.t - a.t);
+  const puros = E.sectores.filter(s => !esVerdadF(s.mezcla) || s.origenes);
+  el.innerHTML = '<div class="card ori-pend"><div class="ori-h"><b>📍 Camiones sin sector</b><span class="sub">Orígenes nuevos o sin informar: elegí a qué sector van (y los próximos también)</span></div>' + l.map(o => '<div class="ori-it"><div><b>' + (o.origen ? esc(o.origen) : '❔ Sin origen') + '</b><span class="sub">' + o.n + ' camiones · ' + nf(o.t) + ' t</span></div>' +
+    (o.origen ? '<select data-os="' + esc(o.origen) + '"><option value="">Sector…</option>' + puros.map(s => '<option value="' + s.id + '">' + esc(s.nombre) + '</option>').join('') + '</select><button class="btn sm pri" data-og="' + esc(o.origen) + '">Asignar</button>' : '<span class="sub">no cruzaron con un viaje: <a href="#/revision">Revisión</a> o asignalos a mano en «Camiones que ingresaron»</span>') + '</div>').join('') + '</div>';
+  el.onclick = async e => {
+    const b = e.target.closest('[data-og]');
+    if (!b) return;
+    const sel = $('select[data-os="' + CSS.escape(b.dataset.og) + '"]', el);
+    if (!sel || !sel.value) return toast('Elegí el sector', 'warn');
+    bloquear('Guardando…');
+    try { await escribir('origenSector', { sector: sel.value, origenes: [b.dataset.og] }, 'Origen a sector'); toast('«' + b.dataset.og + '» va a ' + ((E.sectores.find(s => s.id === sel.value) || {}).nombre || 'ese sector'), 'ok'); vAcopios(''); } catch (er) { toast(er.message, 'bad', 7000); } finally { desbloquear(); }
   };
 }
 
-function tarjetaSector(E, s, dn) {
-  const a = acopioActivo(E, s.id);
-  const ult = acopioDeSector(E, s.id);
-  const pct = a && a.base > 0 ? Math.max(0, Math.min(100, a.stock / a.base * 100)) : 0;
-  const bot = [];
-  if (a) {
-    bot.push('<button class="btn sm" data-acc="ver" data-id="' + a.id + '" data-sec="' + s.id + '">Detalle</button>');
-    if (puede('acopios')) bot.push('<button class="btn sm" data-acc="editar" data-id="' + a.id + '" data-sec="' + s.id + '">' + ICON.editar + '</button>');
-    if (puede('acopiosConsumo')) bot.push('<button class="btn sm" data-acc="consumo" data-id="' + a.id + '" data-sec="' + s.id + '">Consumo</button><button class="btn sm dan" data-acc="agotar" data-id="' + a.id + '" data-sec="' + s.id + '">Agotado</button>');
-  } else if (puede('acopios')) bot.push('<button class="btn sm pri" data-acc="armar" data-sec="' + s.id + '">+ Armar acopio</button>');
-  const mz = esVerdadF(s.mezcla);
-  return '<div class="card sector-card' + (mz ? ' mezcla' : '') + '" id="sec-' + s.id + '"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><span class="eyebrow">' + esc(s.nombre) + (mz ? ' · 🔀 mezcla y consumo' : '') + '</span>' +
-    (a ? '<h3 style="margin:2px 0">' + esc(a.nombre) + '</h3><div class="sub">' + (a.tipo === 'Mezcla' ? 'Mezcla: ' + a.componentes.map(x => { const o = E.acopios.find(y => y.id === x.id); return (o ? esc(o.nombre) : '?') + ' ' + nf(x.pct) + ' %'; }).join(' + ') : 'Origen: ' + (origenesDe(a).length > 1 ? origenesDe(a).map(o => esc(o.origen) + ' ' + nf(o.pct, 0) + ' %').join(' + ') + (razonTxt(origenesDe(a)) ? ' (' + razonTxt(origenesDe(a)) + ')' : '') : esc(a.origen))) + '</div><div class="sub">' + calidadTxt(a) + ' ' + chipCalidad(a) + '</div>' + (a.tipo !== 'Mezcla' ? '<div class="sub rec-txt">⚙️ ' + esc(recibeTxt(a)) + '</div>' : '')
-      : '<h3 style="margin:2px 0">Libre</h3><div class="sub">' + (ult ? 'Último: ' + esc(ult.nombre) + ' (agotado ' + fCorta(ult.agotado) + ')' : 'Sin acopios todavía') + '</div>' + (puede('acopiosConsumo') && !s.origenes && !mz ? '<div class="sub"><a href="#/acopios/sectores">Elegí qué orígenes recibe</a></div>' : '')) +
-    '</div>' + (a ? '<span class="tag" style="background:' + COLOR_ESTADO_ACOPIO[a.estado] + '22;color:' + COLOR_ESTADO_ACOPIO[a.estado] + '">' + esc(a.estado) + '</span>' : '') + '</div>' +
-    (a ? '<div class="ac-stock"><div><b>' + nf(a.stock) + ' t</b><small> ≈ ' + nf(a.stock / dn) + ' m³ · ≈ ' + nf(a.stock / E.fMol) + ' paladas</small></div><div class="barra"><span style="width:' + pct + '%"></span></div>' +
-      '<div class="sub">' + (a.ubicadoFecha ? 'Foto del ' + fCorta(a.ubicadoFecha) + ': ' + nf(a.ubicado) + ' t · ' : '') + 'Ingresó ' + nf(a.base) + ' t' + (a.ubicadoFecha ? '' : a.tMedida !== null && a.tMedida !== '' && a.tMedida !== undefined ? ' (medido)' : ' (' + nf(a.camiones) + ' camiones' + (a.ingresoTraslado ? ' + traslados' : '') + ')') + ' · consumido ' + nf(a.consumoT) + ' t (' + nf(a.consumoPaladas) + ' paladas)' + (a.rechazos ? ' · <span class="rojo">' + a.rechazos + ' rechazo(s)</span>' : '') + '</div></div>' : '') +
-    '<div class="row mt" style="gap:6px">' + bot.join('') + '</div></div>';
+function formProporcion(E) {
+  const vig = recetaVigente(E);
+  const puros = E.sectores.filter(s => !esVerdadF(s.mezcla) || s.origenes);
+  const parteDe = sid => { if (!vig) return 0; const x = vig.componentes.find(c => { const a = E.acopios.find(y => y.id === c.acopio); return a && a.sector === sid; }); return x ? x.partes : 0; };
+  const turnos = ['T1', 'T2', 'T3'];
+  const html = '<p class="sub">Paladas de cada sector por cada mezcla. Ej.: 2 de cantera y 1 de excavación. Para consumir de un solo sector, dejá los demás en 0.</p>' +
+    '<div class="pr-g">' + puros.map(s => '<div class="pr-f"><span class="sw" style="background:' + colorSector(E, s.id) + '"></span><b>' + esc(s.nombre) + '</b><span class="sub">' + (acopioActivo(E, s.id) ? nf(acopioActivo(E, s.id).stock) + ' t' : 'sin acopio') + '</span><div class="pr-n"><button type="button" class="btn icon sm" data-d="-1" data-s="' + s.id + '">−</button><input type="number" min="0" step="0.5" data-p="' + s.id + '" value="' + parteDe(s.id) + '"><button type="button" class="btn icon sm" data-d="1" data-s="' + s.id + '">+</button></div></div>').join('') + '</div>' +
+    '<div id="prBar" class="mt"></div><div class="form mt"><label class="f">Desde<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" id="prD" value="' + hoy() + '"><select id="prT">' + turnos.map(t => '<option>' + t + '</option>').join('') + '</select></div></label></div><p class="sub">La proporción anterior se cierra sola en el turno previo.</p>';
+  modal('🔀 Proporción de la mezcla', html, [{ txt: 'Cancelar' }, { txt: 'Guardar', cls: 'pri', fn: async m => {
+    const comps = $$('[data-p]', m).map(i => ({ sector: i.dataset.p, partes: Number(i.value) || 0 })).filter(c => c.partes > 0);
+    if (!comps.length) { toast('Poné partes en al menos un sector', 'warn'); return false; }
+    try { const r = await escribir('guardarReceta', { desde: $('#prD', m).value, turnoDesde: $('#prT', m).value, componentes: comps }, 'Proporción de mezcla'); toast('Proporción guardada' + (r && r.ajustados ? ' · se cerró la anterior' : ''), 'ok'); vAcopios(''); return true; } catch (e) { toast(e.message, 'bad', 7000); return false; }
+  } }]);
+  const m = $('.modal-bg:last-of-type') || document;
+  const bar = () => {
+    const l = $$('[data-p]', m).map(i => ({ s: E.sectores.find(x => x.id === i.dataset.p), p: Number(i.value) || 0 })).filter(x => x.p > 0);
+    const t = sum(l, x => x.p) || 1;
+    $('#prBar', m).innerHTML = l.length ? '<div class="mz-bar">' + l.map(x => '<span style="flex:' + x.p + ';background:' + colorSector(E, x.s.id) + '"><b>' + esc(x.s.nombre) + '</b><small>' + nf(x.p / t * 100, 0) + ' %</small></span>').join('') + '</div>' : '<div class="sub">Sin sectores elegidos.</div>';
+  };
+  m.addEventListener('input', e => { if (e.target.dataset.p) bar(); });
+  m.addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; const i = $('[data-p="' + b.dataset.s + '"]', m); i.value = Math.max(0, (Number(i.value) || 0) + Number(b.dataset.d)); bar(); });
+  bar();
+}
+
+function editorPlano(c, E) {
+  const sect = E.sectores.map((s, i) => Object.assign({}, s, { mezcla: esVerdadF(s.mezcla), origenes: String(s.origenes || ''), color: s.color || COLORES_SECTOR[i % COLORES_SECTOR.length] }));
+  let sel = sect.length ? 0 : -1;
+  let tool = lsGet('tierra_plano_tool', 'pintar');
+  let drag = null;
+  const P = PLANO_PLAYA;
+  const parte = k => ({ f: k.split('-')[0], n: Number(k.split('-')[1]) });
+  const mover = (k, df, dc) => { const p = parte(k); return String.fromCharCode(p.f.charCodeAt(0) + df) + '-' + (p.n + dc); };
+  const dueno = () => { const d = {}; sect.forEach((s, i) => celdasDe(s).forEach(k => { d[k] = i; })); return d; };
+  const rect = (a, b) => { const pa = parte(a); const pb = parte(b); const f0 = Math.min(pa.f.charCodeAt(0), pb.f.charCodeAt(0)); const f1 = Math.max(pa.f.charCodeAt(0), pb.f.charCodeAt(0)); const n0 = Math.min(pa.n, pb.n); const n1 = Math.max(pa.n, pb.n); return P.celdas.map(x => x[0]).filter(k => { const p = parte(k); const cc = p.f.charCodeAt(0); return cc >= f0 && cc <= f1 && p.n >= n0 && p.n <= n1; }); };
+  const setCeldas = (i, l) => { sect[i].celdas = Array.from(new Set(l)).join(';'); };
+  const pintarCeldas = prev => {
+    const d = dueno();
+    const pv = new Set(prev ? prev.l : []);
+    $$('.plano .cel', c).forEach(r => {
+      const k = r.dataset.cel;
+      let i = d[k];
+      if (prev && pv.has(k)) i = prev.quitar ? undefined : sel;
+      if (prev && prev.quitar && pv.has(k) && d[k] !== sel) i = d[k];
+      const s = i === undefined ? null : sect[i];
+      r.style.fill = s ? s.color : 'transparent';
+      r.style.fillOpacity = s ? (i === sel ? 0.75 : 0.4) : 0;
+      r.classList.toggle('sel', i === sel);
+      r.classList.toggle('prev', pv.has(k));
+    });
+  };
+  const pintar = () => {
+    const s0 = sel >= 0 ? sect[sel] : null;
+    c.innerHTML = '<div class="ac-g"><div class="card plano-card"><div class="ed-tools">' + [['pintar', '🖌️', 'Pintar', 'Mantené apretado y arrastrá para sumar celdas (si empezás en una celda del sector, borra)'], ['rect', '▭', 'Rectángulo', 'Arrastrá de una esquina a la otra'], ['mover', '✋', 'Mover', 'Arrastrá el sector completo'], ['borrar', '🧽', 'Borrar', 'Arrastrá para quitar celdas']].map(t => '<button class="et' + (tool === t[0] ? ' on' : '') + '" data-tool="' + t[0] + '" title="' + t[3] + '"><span>' + t[1] + '</span>' + t[2] + '</button>').join('') +
+      '<span class="sub et-ay">' + ({ pintar: 'Mantené apretado y arrastrá', rect: 'Arrastrá de esquina a esquina', mover: 'Arrastrá el sector', borrar: 'Arrastrá para borrar' })[tool] + '</span></div>' + planoSVG({ sectores: sect }, { editor: true, sel: sel }) + '</div>' +
+      '<div class="ac-panel"><div class="card"><div class="card-h"><div class="t"><h3>Sectores</h3><div class="sub">Elegí uno y dibujalo en el plano</div></div><button class="btn sm" id="sAdd">+ Nuevo</button></div><div class="ac-rows">' +
+      sect.map((s, i) => '<div class="ed-row' + (i === sel ? ' on' : '') + '" data-i="' + i + '"><input type="color" data-col="' + i + '" value="' + s.color + '"><input class="ed-n" data-n="' + i + '" value="' + esc(s.nombre) + '"><span class="sub">' + (s.mezcla ? '🔀 ' : '') + celdasDe(s).length + '</span><button class="btn icon sm dan" data-x="' + i + '">' + ICON.borrar + '</button></div>').join('') + '</div>' +
+      (s0 ? '<label class="chk mez-chk mt"><input type="checkbox" id="sMez"' + (s0.mezcla ? ' checked' : '') + '> 🔀 <b>«' + esc(s0.nombre) + '» es el sector de mezcla y consumo</b></label>' : '') +
+      '<div class="row mt"><button class="btn pri" id="sG">' + ICON.guardar + 'Guardar plano</button><button class="btn ghost" id="sC">Cancelar</button></div></div></div></div>';
+    const svg = $('svg.plano', c);
+    svg.style.touchAction = 'none';
+    const celEn = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.dataset && el.dataset.cel ? el.dataset.cel : null; };
+    svg.onpointerdown = e => {
+      const k = celEn(e);
+      if (!k) return;
+      if (sel < 0) return toast('Primero creá un sector', 'warn');
+      e.preventDefault();
+      svg.setPointerCapture(e.pointerId);
+      const mias = celdasDe(sect[sel]);
+      if (tool === 'mover') { if (mias.indexOf(k) < 0) { const o = dueno()[k]; if (o === undefined) return; sel = o; pintar(); return; } drag = { t: 'mover', k0: k, base: mias.slice(), ok: true, l: mias.slice() }; return; }
+      if (tool === 'rect') { drag = { t: 'rect', a: k, quitar: false }; pintarCeldas({ l: rect(k, k) }); return; }
+      drag = { t: 'pintar', quitar: tool === 'borrar' || mias.indexOf(k) >= 0, vistos: new Set() };
+      aplicar(k);
+    };
+    const aplicar = k => {
+      if (!k || drag.vistos.has(k)) return;
+      drag.vistos.add(k);
+      const d = dueno();
+      if (drag.quitar) { if (d[k] === sel) setCeldas(sel, celdasDe(sect[sel]).filter(x => x !== k)); }
+      else { if (d[k] !== undefined && d[k] !== sel) setCeldas(d[k], celdasDe(sect[d[k]]).filter(x => x !== k)); setCeldas(sel, celdasDe(sect[sel]).concat([k])); }
+      pintarCeldas(null);
+    };
+    svg.onpointermove = e => {
+      if (!drag) return;
+      const k = celEn(e);
+      if (!k) return;
+      if (drag.t === 'pintar') return aplicar(k);
+      if (drag.t === 'rect') { drag.b = k; pintarCeldas({ l: rect(drag.a, k) }); return; }
+      if (drag.t === 'mover') {
+        const a = parte(drag.k0);
+        const b = parte(k);
+        const df = b.f.charCodeAt(0) - a.f.charCodeAt(0);
+        const dc = b.n - a.n;
+        const l = drag.base.map(x => mover(x, df, dc));
+        const d = dueno();
+        drag.ok = l.every(x => CELDA_PLAYA[x] && (d[x] === undefined || d[x] === sel));
+        if (!drag.ok) return;
+        drag.l = l;
+        setCeldas(sel, l);
+        pintarCeldas(null);
+      }
+    };
+    svg.onpointerup = svg.onpointercancel = () => {
+      if (!drag) return;
+      if (drag.t === 'rect' && drag.b !== undefined) {
+        const l = rect(drag.a, drag.b);
+        const d = dueno();
+        l.forEach(k => { if (d[k] !== undefined && d[k] !== sel) setCeldas(d[k], celdasDe(sect[d[k]]).filter(x => x !== k)); });
+        setCeldas(sel, celdasDe(sect[sel]).concat(l));
+      }
+      drag = null;
+      pintar();
+    };
+    enlazarFoto(c, pintar);
+    $$('[data-tool]', c).forEach(b => { b.onclick = () => { tool = b.dataset.tool; lsSet('tierra_plano_tool', tool); pintar(); }; });
+    $$('.ed-row', c).forEach(d => { d.onclick = e => { if (e.target.closest('input,button')) return; sel = Number(d.dataset.i); pintar(); }; });
+    $$('[data-n]', c).forEach(inp => { inp.onfocus = () => { if (sel !== Number(inp.dataset.n)) { sel = Number(inp.dataset.n); $$('.ed-row', c).forEach(x => x.classList.toggle('on', Number(x.dataset.i) === sel)); pintarCeldas(null); } }; inp.oninput = () => { sect[Number(inp.dataset.n)].nombre = inp.value; }; });
+    $$('[data-col]', c).forEach(inp => { inp.oninput = () => { sect[Number(inp.dataset.col)].color = inp.value; pintarCeldas(null); }; inp.onchange = () => pintar(); });
+    if ($('#sMez')) $('#sMez').onchange = e => { sect.forEach((s, i) => { s.mezcla = i === sel ? e.target.checked : (e.target.checked ? false : s.mezcla); }); pintar(); };
+    $$('[data-x]', c).forEach(b => {
+      b.onclick = () => {
+        const s = sect[Number(b.dataset.x)];
+        if (s.id && E.acopios.some(a => a.sector === s.id && a.estado !== 'Agotado' && a.stock > 1)) return toast('El sector tiene un acopio con tierra: marcalo agotado primero', 'warn');
+        sect.splice(Number(b.dataset.x), 1);
+        sel = Math.min(sel, sect.length - 1);
+        pintar();
+      };
+    });
+    $('#sAdd').onclick = () => { sect.push({ nombre: 'Sector ' + (sect.length + 1), celdas: '', color: COLORES_SECTOR[sect.length % COLORES_SECTOR.length], activo: true, origenes: '', mezcla: false }); sel = sect.length - 1; pintar(); };
+    $('#sC').onclick = () => { S.acEdit = false; pintarAcopios(E, ''); };
+    $('#sG').onclick = async () => {
+      try { const r = await escribir('guardarSectores', { filas: sect }, 'Plano de sectores'); toast('Plano guardado' + (r && r.creados ? ' · ' + r.creados + ' acopio(s) creado(s)' : ''), 'ok'); S.acEdit = false; vAcopios(''); } catch (e) { toast(e.message, 'bad', 7000); }
+    };
+  };
+  pintar();
 }
 
 const CONTAMINANTES_ACOPIO = ['Piedras', 'Caliza', 'Basura', 'Tierra negra', 'Raíces'];
@@ -707,7 +916,8 @@ async function pintarDescargas(c, E0) {
   cargar();
 }
 
-function pintarConsumos(c, E, dn) {
+function pintarConsumos(c, E, dn, op) {
+  const sinRec = op && op.sinReceta;
   const activos = E.acopios.filter(a => a.estado !== 'Agotado' && a.tipo !== 'Mezcla').concat(E.acopios.filter(a => a.estado !== 'Agotado' && a.tipo === 'Mezcla'));
   const nom = id => nomAc(E, id);
   const mz = E.mezcla ? E.sectores.find(s => s.id === E.mezcla.sector) : null;
@@ -718,8 +928,8 @@ function pintarConsumos(c, E, dn) {
   const barra = r => '<div class="barra rec-barra">' + r.componentes.map((x, i) => '<span style="flex:' + x.pct + ';background:' + colorAcopio(E, E.acopios.find(a => a.id === x.acopio) || { id: x.acopio }) + '">' + esc(nom(x.acopio)) + ' · ' + nf(x.partes, 1).replace(/,0$/, '') + '</span>').join('') + '</div>';
   let comps = vig ? vig.componentes.filter(x => activos.some(a => a.id === x.acopio)).map(x => ({ acopio: x.acopio, partes: x.partes })) : [];
   if (!comps.length) comps = activos.slice(0, 2).map((a, i) => ({ acopio: a.id, partes: i ? 1 : 2 }));
-  c.innerHTML = '<div class="grid g2" style="align-items:start"><div class="card"><div class="card-h"><div class="t"><h3>🔀 Mezcla para molienda</h3><div class="sub">De qué sectores se alimenta la molienda y en qué proporción de paladas (por ejemplo 2 de cantera : 1 de excavación). Rige desde el turno elegido hasta que cargues otra.</div></div></div>' +
-    (mz ? '<div class="alert info">' + ICON.infoI + '<div>Turnos sin proporción cargada: se descuentan del sector de mezcla y consumo <b>' + esc(mz.nombre) + '</b>' + (E.mezcla.acopio ? '' : ' (todavía sin acopio: guardá los sectores)') + '.</div></div>' : '<div class="alert warn">' + ICON.alerta + '<div>No hay sector de mezcla y consumo. Marcá uno en <a href="#/acopios/sectores">Sectores</a> para que la molienda sin proporción se descuente de ahí.</div></div>') +
+  c.innerHTML = '<div class="grid g2" style="align-items:start"><div class="card"' + (sinRec ? ' hidden' : '') + '><div class="card-h"><div class="t"><h3>🔀 Mezcla para molienda</h3><div class="sub">De qué sectores se alimenta la molienda y en qué proporción de paladas (por ejemplo 2 de cantera : 1 de excavación). Rige desde el turno elegido hasta que cargues otra.</div></div></div>' +
+    '' +
     (vig ? '<div class="rec-vig"><span class="eyebrow">Vigente desde ' + per(vig) + '</span>' + barra(vig) + '<div class="sub">' + vig.componentes.map(x => esc(nom(x.acopio)) + ': ' + nf(x.pct, 0) + ' % de las paladas').join(' · ') + ' · ' + nf(vig.paladas) + ' paladas hasta ahora (≈ ' + nf(vig.paladas * E.fMol) + ' t)</div></div>' : '<div class="alert info">' + ICON.infoI + '<div>Todavía no hay proporción: la molienda se descuenta del sector de mezcla. Si alimentás desde varios sectores, elegilos y cargá la proporción (por ejemplo 2 paladas de cantera por 1 de excavación).</div></div>') +
     '<h4 class="mt">' + (vig ? 'Cambiar la proporción' : 'Nueva proporción') + '</h4><div class="row" style="gap:6px;margin:6px 0"><button type="button" class="btn sm" data-pre="1">Un solo sector</button><button type="button" class="btn sm" data-pre="1,1">1 a 1</button><button type="button" class="btn sm" data-pre="2,1">2 a 1</button><button type="button" class="btn sm" data-pre="1,2">1 a 2</button><button type="button" class="btn sm" data-pre="3,1">3 a 1</button></div>' +
     '<div id="rcC"></div><button type="button" class="btn sm" id="rcAdd">+ Acopio</button><div id="rcRes" class="mt"></div>' +
@@ -776,61 +986,6 @@ function pintarConsumos(c, E, dn) {
     if (!b || !(await confirmar('Eliminar', '¿Eliminar este movimiento?', 'Eliminar', true))) return;
     try { await escribir('eliminarMovimientoAcopio', { id: b.dataset.mx }, 'Eliminar movimiento'); await cargarResumen(true); vAcopios('consumos'); } catch (er) { toast(er.message, 'bad'); }
   };
-}
-
-function pintarSectores(c, E) {
-  const sect = E.sectores.map(s => Object.assign({}, s, { mezcla: esVerdadF(s.mezcla), origenes: String(s.origenes || '') }));
-  let sel = sect.length ? 0 : -1;
-  const pintar = () => {
-    const ED = { sectores: sect };
-    const s0 = sel >= 0 ? sect[sel] : null;
-    const usados = {};
-    sect.forEach((s, i) => String(s.origenes || '').split(';').filter(Boolean).forEach(r => { if (i !== sel) usados[r] = s.nombre; }));
-    c.innerHTML = '<div class="grid g-21" style="align-items:start"><div class="card plano-card"><div class="card-h"><div class="t"><h3>Dibujar sectores</h3><div class="sub">Elegí un sector a la derecha y tocá las celdas de la playa para sumarlas o quitarlas. Las referencias (filas A–Y, columnas 1–14) están en el borde de la playa.</div></div>' + botonFoto() + '</div>' + avisoViejos(ED) + planoSVG(ED, { editor: true, sel: sel }) + '</div>' +
-      '<div class="col" style="gap:16px"><div class="card"><div class="card-h"><div class="t"><h3>Sectores</h3><div class="sub">Lugares fijos de descarga</div></div><button class="btn sm" id="sAdd">+ Sector</button></div>' +
-      '<div class="col" style="gap:6px">' + sect.map((s, i) => '<div class="sect-it ' + (i === sel ? 'on' : '') + '" data-i="' + i + '"><span class="sw" style="background:' + (s.color || COLORES_SECTOR[i % COLORES_SECTOR.length]) + '"></span><input data-i="' + i + '" value="' + esc(s.nombre) + '"><span class="sub">' + (s.mezcla ? '🔀 ' : '') + celdasDe(s).length + ' celdas · ' + String(s.origenes || '').split(';').filter(Boolean).length + ' orígenes</span><button class="btn icon sm dan" data-x="' + i + '">' + ICON.borrar + '</button></div>').join('') + '</div></div>' +
-      (s0 ? '<div class="card sec-cfg"><div class="card-h"><div class="t"><h3>Qué recibe «' + esc(s0.nombre) + '»</h3><div class="sub">Los camiones de estos orígenes se cargan solos a este sector. Un origen va a un solo sector.</div></div></div>' +
-        '<label class="chk mez-chk"><input type="checkbox" id="sMez"' + (s0.mezcla ? ' checked' : '') + '> 🔀 <b>Sector de mezcla y consumo</b><span class="sub">Desde acá se alimenta la molienda: los turnos sin proporción indicada se descuentan de este sector.</span></label>' +
-        '<div id="sRec" class="mt">' + recibeChips(E, { recibe: s0.origenes }) + '</div>' +
-        (Object.keys(usados).length ? '<div class="sub mt">Ya asignados a otro sector: ' + Object.keys(usados).map(r => esc(r.slice(2)) + ' → ' + esc(usados[r])).join(' · ') + '</div>' : '') + '</div>' : '') +
-      '<div class="row"><button class="btn pri" id="sG">' + ICON.guardar + 'Guardar sectores</button></div></div></div>';
-    $$('.plano .cel', c).forEach(r => {
-      r.onclick = () => {
-        if (sel < 0) return toast('Primero creá o elegí un sector', 'warn');
-        const k = r.dataset.cel;
-        sect.forEach((s, i) => { s.celdas = celdasDe(s).filter(x => i === sel || x !== k).join(';'); });
-        const cs = celdasDe(sect[sel]);
-        sect[sel].celdas = (cs.indexOf(k) >= 0 ? cs.filter(x => x !== k) : cs.concat([k])).join(';');
-        pintar();
-      };
-    });
-    enlazarFoto(c, pintar);
-    $$('.sect-it', c).forEach(d => { d.onclick = e => { if (e.target.tagName === 'INPUT' || e.target.closest('button')) return; sel = Number(d.dataset.i); pintar(); }; });
-    $$('.sect-it input', c).forEach(inp => { inp.oninput = () => { sect[Number(inp.dataset.i)].nombre = inp.value; }; inp.onfocus = () => { sel = Number(inp.dataset.i); $$('.sect-it', c).forEach(x => x.classList.toggle('on', Number(x.dataset.i) === sel)); }; });
-    if ($('#sMez')) $('#sMez').onchange = e => { sect.forEach((s, i) => { s.mezcla = i === sel ? e.target.checked : (e.target.checked ? false : s.mezcla); }); pintar(); };
-    if ($('#sRec')) $('#sRec').addEventListener('change', e => {
-      const ch = e.target;
-      if (ch.type !== 'checkbox') return;
-      ch.closest('.cor-chip').classList.toggle('on', ch.checked);
-      const r = $$('#sRec input:checked').map(x => x.value);
-      sect[sel].origenes = r.join(';');
-      if (ch.checked && ch.value[0] === 'L') sect.forEach((s, i) => { if (i !== sel) s.origenes = String(s.origenes || '').split(';').filter(x => x && x !== ch.value).join(';'); });
-    });
-    $$('.sect-it [data-x]', c).forEach(b => {
-      b.onclick = async () => {
-        const s = sect[Number(b.dataset.x)];
-        if (s.id && E.acopios.some(a => a.sector === s.id && a.estado !== 'Agotado' && a.stock > 1)) return toast('El sector tiene un acopio con tierra', 'warn');
-        sect.splice(Number(b.dataset.x), 1);
-        sel = Math.min(sel, sect.length - 1);
-        pintar();
-      };
-    });
-    $('#sAdd').onclick = () => { sect.push({ nombre: 'Sector ' + (sect.length + 1), celdas: '', color: COLORES_SECTOR[sect.length % COLORES_SECTOR.length], activo: true, origenes: '', mezcla: false }); sel = sect.length - 1; pintar(); };
-    $('#sG').onclick = async () => {
-      try { const r = await escribir('guardarSectores', { filas: sect }, 'Sectores'); toast(r.guardados + ' sectores guardados' + (r.creados ? ' · ' + r.creados + ' acopio(s) creado(s)' : ''), 'ok'); vAcopios('sectores'); } catch (e) { toast(e.message, 'bad', 7000); }
-    };
-  };
-  pintar();
 }
 
 function esVerdadF(v) {
