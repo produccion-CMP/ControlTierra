@@ -81,9 +81,10 @@ async function vRevision(tab) {
   await cargarResumen();
   if (t === 'cruda') return pintarCruda($('#revC'), st);
   let R;
-  try { R = await api('rango', { desde: st.desde, hasta: st.hasta }); } catch (e) { $('#revC').innerHTML = '<div class="alert bad">' + ICON.alerta + '<div>' + esc(e.message) + '</div></div>'; return; }
+  try { R = await api('rango', t === 'cruce' ? { desde: st.desde, hasta: st.hasta, partes: ['tramos', 'viajes', 'pesajes', 'calidad', 'asociaciones', 'correcciones', 'palDom'] } : { desde: st.desde, hasta: st.hasta }); } catch (e) { $('#revC').innerHTML = '<div class="alert bad">' + ICON.alerta + '<div>' + esc(e.message) + '</div></div>'; return; }
   if (!ok()) return;
   S.rango = R;
+  S.rangoK = t === 'cruce' ? '' : st.desde + '|' + st.hasta;
   S.desde = st.desde;
   S.hasta = st.hasta;
   if (t === 'controles') { S.ultControles = controles(R, calcBalance(st.desde, st.hasta)); tabControles($('#revC')); stagger($('#revC')); contar($('#revC')); return; }

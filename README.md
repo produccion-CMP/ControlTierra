@@ -616,3 +616,17 @@ Pestaña nueva en Acopios → «Reparto de la playa». La usan el rol molienda y
 | Servidor | `guardarReceta` acepta componentes por sector; el sector de mezcla sin orígenes no crea acopio; se quitó el consumo por defecto del sector de mezcla; `continuarRecetas_` al agotar. |
 
 - Actualizar: `Acopios.gs` (y `Code.gs` de la v29 si no se subió), nueva versión de la implementación, `web/` (caché `tierra-cevil-v43`).
+
+## v31 · Velocidad de carga
+
+| Cambio | Detalle |
+|---|---|
+| Jornada de cantera | Pide solo tramos y horómetros (`jornada` con `partes: ['tramos']`); antes leía además viajes, pesajes, Informe de Producción y calidad, y esperaba un `rango` de 21 días completo para los patrones de horario. Los patrones se actualizan en segundo plano cada 12 h. Error → mensaje con «Reintentar». |
+| Copiar día anterior | Una sola consulta de tramos de 10 días (antes hasta 10 consultas completas). |
+| Viajes / Molienda / Revisión | Piden solo lo que usan (`viajes,pesajes` / `molienda,silo` / cruce sin combustible ni molienda). |
+| Calidad | No espera al cálculo de acopios (máx. 2,5 s; completa en segundo plano). |
+| Resumen | Tras guardar, las pantallas usan el resumen anterior y lo actualizan en segundo plano. |
+| Cliente | Memoria de 1–5 min para lecturas repetidas, sin consultas duplicadas en paralelo; límite de 90 s con aviso claro. |
+| Servidor | `jornada_` y `rango_` aceptan `partes` (sin `partes` devuelven todo, como antes). |
+
+- Actualizar: `Code.gs`, nueva versión de la implementación, `web/` (caché `tierra-cevil-v44`).

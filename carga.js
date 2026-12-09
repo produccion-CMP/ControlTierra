@@ -13,7 +13,7 @@ const MODULOS = [
 
 async function vCargar(mod, arg, arg2) {
   const ok = vivo();
-  await cargarResumen();
+  if (S.resumen) cargarResumen(); else await cargarResumen();
   if (!ok()) return;
   if (!mod) {
     const tarjeta = m => {
@@ -221,10 +221,22 @@ function botonesTramo(mi) {
 async function edJornada(f, volver) {
   app().innerHTML = '<div class="vista"><div class="card"><div class="skel" style="height:60px"></div></div><div class="card"><div class="skel" style="height:220px"></div></div></div>';
   const ok = vivo();
-  const hist = api('rango', { desde: addDias(f, -21), hasta: addDias(f, -1) }).catch(() => null);
-  const j = await api('jornada', { fecha: f });
+  const pts = Number(lsGet('tierra_patron_ts', 0)) || 0;
+  if (Date.now() - pts > 12 * 3600000) {
+    api('rango', { desde: addDias(hoy(), -21), hasta: addDias(hoy(), -1), partes: ['tramos'] }).then(h => {
+      if (h && h.tramos) { aprenderPatrones(h.tramos); lsSet('tierra_patron_ts', Date.now()); }
+    }).catch(() => null);
+  }
+  let j;
+  try {
+    j = await api('jornada', { fecha: f, partes: ['tramos'] });
+  } catch (e) {
+    if (!ok()) return;
+    app().innerHTML = '<div class="vista"><div class="alert bad">' + ICON.alerta + '<div style="flex:1"><b>No se pudo abrir la jornada.</b> ' + esc(e.message) + '</div><button class="btn sm" id="bReint">Reintentar</button></div></div>';
+    $('#bReint').onclick = () => edJornada(f, volver);
+    return;
+  }
   if (!ok()) return;
-  try { const h = await hist; if (h && h.tramos) aprenderPatrones(h.tramos); } catch (e) { console.warn(e); }
   if (j.tramos.length) aprenderPatrones(j.tramos);
   const maqs = activos('Maquinas').map(m => ({ nombre: m.nombre, tipo: m.tipo }));
   j.tramos.forEach(t => { if (!maqs.some(m => m.nombre === t.maquina)) maqs.push({ nombre: t.maquina, tipo: maqInfo(t.maquina).tipo }); });
@@ -471,13 +483,9 @@ function onEdClick(e) {
 
 async function copiarAnterior() {
   try {
-    let f = S.ed.fecha;
-    let j = null;
-    for (let n = 1; n <= 10; n++) {
-      f = addDias(S.ed.fecha, -n);
-      j = await api('jornada', { fecha: f });
-      if (j.tramos.length) break;
-    }
+    const R = await api('rango', { desde: addDias(S.ed.fecha, -10), hasta: addDias(S.ed.fecha, -1), partes: ['tramos'] });
+    const fu = (R.tramos || []).map(x => x.fecha).sort().pop();
+    const j = fu ? { fecha: fu, tramos: R.tramos.filter(x => x.fecha === fu) } : null;
     if (!j || !j.tramos.length) return toast('No hay jornadas en los 10 días anteriores', 'warn');
     let n = 0;
     S.ed.maqs.forEach((m, mi) => {
@@ -495,7 +503,7 @@ async function copiarAnterior() {
     });
     marcarSucio();
     pintarEditor();
-    toast(n ? 'Estructura copiada del ' + fCorta(f) + '. Completá horómetros y camiones.' : 'Las máquinas ya tienen tramos cargados.', n ? 'ok' : 'info');
+    toast(n ? 'Estructura copiada del ' + fCorta(fu) + '. Completá horómetros y camiones.' : 'Las máquinas ya tienen tramos cargados.', n ? 'ok' : 'info');
   } catch (e) {
     toast(e.message, 'bad');
   }
@@ -897,7 +905,7 @@ function resumenMolienda() {
 async function edMolienda(f, volver) {
   app().innerHTML = '<div class="vista"><div class="card"><div class="skel" style="height:200px"></div></div></div>';
   const ok = vivo();
-  const R = await api('rango', { desde: addDias(f, -13), hasta: f });
+  const R = await api('rango', { desde: addDias(f, -13), hasta: f, partes: ['molienda', 'silo'] });
   if (!ok()) return;
   const filas = {};
   const fila = x => filas[x.fecha + '|' + x.turno] || (filas[x.fecha + '|' + x.turno] = { fecha: x.fecha, turno: x.turno, man: {}, inf: {} });
@@ -1000,8 +1008,11 @@ async function edCalidad(f, volver) {
   let persp = rol === 'molienda' ? 'Recibido' : 'Enviado';
   const st = S.calF || { desde: addDias(hoy(), -3), hasta: addDias(hoy(), -1), solo: true };
   S.calF = st;
-  let acop = [];
-  if (puede('acopios')) { try { acop = (await api('acopios')).acopios.filter(a => a.estado !== 'Agotado'); } catch (e) { acop = []; } }
+  const acop = S.acopios ? S.acopios.acopios.filter(a => a.estado !== 'Agotado') : [];
+  if (puede('acopios') && !S.acopios) {
+    const pa = api('acopios').then(E => { S.acopios = E; acop.splice(0, acop.length, ...E.acopios.filter(a => a.estado !== 'Agotado')); }).catch(() => null);
+    await Promise.race([pa, new Promise(r => setTimeout(r, 2500))]);
+  }
   const v = { estado: 'Aceptado', humedad: 'Óptima', caliza: 'Nada', basura: 'Nada', piedrasNivel: 'Nada', raicesNivel: 'Nada', tierraNegra: 'Nada', arcilla: '', limo: '', arena: '', observaciones: '', acopio: '' };
   app().innerHTML = '<div class="vista"><div class="hero"><div class="row">' + volver + '<div><div class="eyebrow">Carga de datos</div><h1>Calidad de tierra</h1><p class="sub">Elegí uno o varios camiones de la balanza (Shift para un rango) y cargales la misma calidad. Abastecimiento indica lo <b>enviado</b>; molienda, lo <b>recibido</b>.</p></div></div>' +
     (rol === 'admin' ? '<div id="calP"></div>' : '<span class="tag t-acc">Calidad ' + (persp === 'Enviado' ? 'enviada' : 'recibida') + '</span>') + '</div>' +

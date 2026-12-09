@@ -478,12 +478,42 @@ function grafico(id, tipo, labels, datasets, extra, alClick) {
   return S.charts[id];
 }
 
+const API_LECTURA = { rango: 120000, jornada: 120000, acopios: 120000, viajesEditables: 300000, descargasAcopio: 60000 };
+const API_MEMO = {};
+const API_VUELO = {};
+
+function apiClave(accion, datos) {
+  return accion + '|' + JSON.stringify(datos || {});
+}
+
 async function api(accion, datos) {
   const url = window.CONFIG && window.CONFIG.API_URL;
   if (!url || url.indexOf('REEMPLAZAR') >= 0) throw Object.assign(new Error('Configure API_URL en config.js'), { servidor: true });
-  cargando(true);
+  const ttl = API_LECTURA[accion];
+  const k = ttl ? apiClave(accion, datos) : '';
+  if (ttl) {
+    const m = API_MEMO[k];
+    if (m && Date.now() - m.t < ttl) return m.d;
+    if (API_VUELO[k]) return API_VUELO[k];
+  }
+  const p = apiFetch(url, accion, datos);
+  if (!ttl) return p;
+  API_VUELO[k] = p;
   try {
-    const r = await fetch(url, { method: 'POST', body: JSON.stringify({ accion: accion, datos: datos || {}, token: S.ses ? S.ses.token : null }) });
+    const d = await p;
+    API_MEMO[k] = { t: Date.now(), d: d };
+    return d;
+  } finally {
+    delete API_VUELO[k];
+  }
+}
+
+async function apiFetch(url, accion, datos) {
+  cargando(true);
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const lim = setTimeout(() => { if (ctl) ctl.abort(); }, accion === 'resumen' ? 120000 : 90000);
+  try {
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify({ accion: accion, datos: datos || {}, token: S.ses ? S.ses.token : null }), signal: ctl ? ctl.signal : undefined });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     if (!j.ok) {
@@ -491,7 +521,11 @@ async function api(accion, datos) {
       throw Object.assign(new Error(j.error), { servidor: true });
     }
     return j.data;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('El servidor tardó demasiado en responder. Probá de nuevo en unos segundos.');
+    throw e;
   } finally {
+    clearTimeout(lim);
     cargando(false);
   }
 }
@@ -509,6 +543,7 @@ async function escribir(accion, datos, desc) {
 }
 
 function invalidar() {
+  Object.keys(API_MEMO).forEach(k => { delete API_MEMO[k]; });
   S.resumenVencido = true;
   S.rango = null;
   S.rangoK = '';
@@ -591,6 +626,18 @@ async function traerResumen() {
 
 async function cargarResumen(forzar) {
   if (S.resumen && !forzar && !S.resumenVencido) return S.resumen;
+  if (S.resumen && !forzar && S.resumenVencido) {
+    const ruta = location.hash;
+    const c = S.resumen;
+    if (!S.resumenVuelo) S.resumenVuelo = traerResumen().finally(() => { S.resumenVuelo = null; });
+    S.resumenVuelo.then(r => {
+      if (r && r !== c && location.hash === ruta && /^#\/(inicio|calendario|tablero)|^#\/cargar$|^#?$/.test(ruta) && !document.querySelector('.modal-bg')) {
+        document.body.classList.add('quieto');
+        render().then(() => setTimeout(() => document.body.classList.remove('quieto'), 80));
+      }
+    }).catch(e => console.warn(e));
+    return c;
+  }
   if (!S.resumen && !forzar) {
     const c = lsGet('tierra_resumen', null);
     if (c && c.generado) {

@@ -97,7 +97,7 @@ function editarTalonarioQV(k) {
 async function cargarDiaQV(silencioso) {
   const f = QV.fecha;
   try {
-    const j = await api('jornada', { fecha: f });
+    const j = await api('jornada', { fecha: f, partes: ['viajes', 'pesajes'] });
     if (f !== QV.fecha) return;
     QV.dia = j.viajes || [];
     QV.pes = (j.pesajes || []).filter(p => p.tierra !== false);
