@@ -218,8 +218,25 @@ function botonesTramo(mi) {
     '<button class="btn sm" data-add="' + mi + '" data-h="" title="Empieza donde terminó el tramo anterior">+ Tramo</button><button class="btn sm dan" data-add="' + mi + '" data-par="1">+ Parada</button>';
 }
 
+function jornadaLocal(f) {
+  const c = lsGet('tierra_j_' + f, null);
+  if (c && c.tramos) return { fecha: f, tramos: c.tramos, horometrosPrevios: c.horometrosPrevios || {}, local: true };
+  const hp = lsGet('tierra_horprev', null);
+  const prev = Object.assign({}, hp && hp.fecha < f ? hp.previos : {});
+  if (hp && hp.fecha < f) (hp.tramos || []).forEach(t => { const h = t.tipo === 'Producción' ? t.horometroFin : t.horometroParada; if (h) prev[t.maquina] = h; });
+  return { fecha: f, tramos: [], horometrosPrevios: prev, local: true, sinCache: true };
+}
+
+function guardarJornadaLocal(f, j) {
+  lsSet('tierra_j_' + f, { tramos: j.tramos, horometrosPrevios: j.horometrosPrevios || {}, t: Date.now() });
+  const l = (lsGet('tierra_j_lista', []) || []).filter(x => x !== f).concat([f]);
+  while (l.length > 12) lsDel('tierra_j_' + l.shift());
+  lsSet('tierra_j_lista', l);
+  const hp = lsGet('tierra_horprev', null);
+  if (!hp || hp.fecha <= f) lsSet('tierra_horprev', { fecha: f, previos: j.horometrosPrevios || {}, tramos: (j.tramos || []).map(t => ({ maquina: t.maquina, tipo: t.tipo, horometroFin: t.horometroFin, horometroParada: t.horometroParada })) });
+}
+
 async function edJornada(f, volver) {
-  app().innerHTML = '<div class="vista"><div class="card"><div class="skel" style="height:60px"></div></div><div class="card"><div class="skel" style="height:220px"></div></div></div>';
   const ok = vivo();
   const pts = Number(lsGet('tierra_patron_ts', 0)) || 0;
   if (Date.now() - pts > 12 * 3600000) {
@@ -227,17 +244,46 @@ async function edJornada(f, volver) {
       if (h && h.tramos) { aprenderPatrones(h.tramos); lsSet('tierra_patron_ts', Date.now()); }
     }).catch(() => null);
   }
+  const base = jornadaLocal(f);
+  montarJornada(f, base, volver);
+  syncJornada('cargando', base.sinCache ? 'Buscando datos del servidor… podés ir completando.' : 'Mostrando lo último guardado en este equipo; verificando con el servidor…');
   let j;
   try {
     j = await api('jornada', { fecha: f, partes: ['tramos'] });
   } catch (e) {
-    if (!ok()) return;
-    app().innerHTML = '<div class="vista"><div class="alert bad">' + ICON.alerta + '<div style="flex:1"><b>No se pudo abrir la jornada.</b> ' + esc(e.message) + '</div><button class="btn sm" id="bReint">Reintentar</button></div></div>';
-    $('#bReint').onclick = () => edJornada(f, volver);
+    if (!ok() || !S.ed || S.ed.fecha !== f) return;
+    S.ed.sync = 'error';
+    syncJornada('error', 'No se pudo verificar con el servidor (' + e.message + '). Podés cargar igual; al guardar se envía.', () => edJornada(f, volver));
     return;
   }
-  if (!ok()) return;
+  if (!ok() || !S.ed || S.ed.fecha !== f) return;
+  guardarJornadaLocal(f, j);
   if (j.tramos.length) aprenderPatrones(j.tramos);
+  const igual = JSON.stringify((base.tramos || []).map(t => [t.maquina, t.horaInicio, t.horaFin, t.horometroFin])) === JSON.stringify(j.tramos.map(t => [t.maquina, t.horaInicio, t.horaFin, t.horometroFin]));
+  if (!S.ed.sucio) {
+    if (!igual || JSON.stringify(base.horometrosPrevios) !== JSON.stringify(j.horometrosPrevios || {})) montarJornada(f, j, volver);
+    S.ed.sync = 'ok';
+    syncJornada('ok');
+    return;
+  }
+  S.ed.previos = j.horometrosPrevios || {};
+  S.ed.sync = 'ok';
+  if (igual) { syncJornada('ok'); return; }
+  syncJornada('error', j.tramos.length ? 'En el servidor esta jornada tiene ' + j.tramos.length + ' tramo(s) distintos a los que estás editando.' : 'En el servidor esta jornada está vacía.', null, () => { S.ed.sucio = false; montarJornada(f, j, volver); S.ed.sync = 'ok'; syncJornada('ok'); });
+}
+
+function syncJornada(estado, txt, reintentar, usarServidor) {
+  const el = $('#edSync');
+  if (!el) return;
+  if (S.ed) S.ed.sync = estado;
+  if (estado === 'ok') { el.innerHTML = '<span class="sync ok">✓ Al día con el servidor</span>'; setTimeout(() => { if (el.isConnected && S.ed && S.ed.sync === 'ok') el.innerHTML = ''; }, 2500); return; }
+  el.innerHTML = '<div class="sync ' + (estado === 'cargando' ? 'carg' : 'warn') + '">' + (estado === 'cargando' ? '<span class="spin"></span>' : ICON.alerta) + '<span>' + esc(txt || '') + '</span>' +
+    (reintentar ? '<button class="btn sm" id="edReint">Reintentar</button>' : '') + (usarServidor ? '<button class="btn sm" id="edUsar">Usar lo del servidor</button>' : '') + '</div>';
+  if (reintentar) $('#edReint').onclick = reintentar;
+  if (usarServidor) $('#edUsar').onclick = usarServidor;
+}
+
+function montarJornada(f, j, volver) {
   const maqs = activos('Maquinas').map(m => ({ nombre: m.nombre, tipo: m.tipo }));
   j.tramos.forEach(t => { if (!maqs.some(m => m.nombre === t.maquina)) maqs.push({ nombre: t.maquina, tipo: maqInfo(t.maquina).tipo }); });
   const t = maqs.map(m => j.tramos.filter(x => x.maquina === m.nombre)
@@ -247,14 +293,16 @@ async function edJornada(f, volver) {
       viajesInternos: x.viajesInternos || 0,
       palAuto: x.tipo === 'Producción' && Number(x.paladasCamiones || 0) === ((x.unidadesCargadas || 0) + (x.viajesInternos || 0)) * ppc()
     })));
-  S.ed = { fecha: f, maqs: maqs, t: t, previos: j.horometrosPrevios || {}, sucio: false };
+  const sync = S.ed && S.ed.fecha === f ? S.ed.sync : 'cargando';
+  S.ed = { fecha: f, maqs: maqs, t: t, previos: j.horometrosPrevios || {}, sucio: false, sync: sync };
   const bor = lsGet('tierra_borrador_' + f, null);
   let aviso = j.tramos.length ? '<div class="alert info">' + ICON.editar + '<div style="flex:1"><b>Jornada ya registrada' + (j.tramos[0].usuario ? ' por ' + esc(j.tramos[0].usuario) : '') + '.</b> Podés corregir cualquier campo: al guardar se reemplaza completa y el cambio queda en el historial de correcciones.<label class="f mt">Motivo de la corrección (opcional)<input id="edMot" placeholder="Ej.: horómetro final mal cargado"></label></div></div>' : '';
   if (bor && bor.t) aviso += '<div class="alert warn" id="avBor">' + ICON.alerta + '<div style="flex:1">Hay un borrador sin guardar de esta fecha. <button class="btn sm" id="bRest">Restaurar</button> <button class="btn sm dan" id="bDesc">Descartar</button></div></div>';
+  const prevSync = $('#edSync') ? $('#edSync').innerHTML : '';
   app().innerHTML = '<div class="vista"><div class="hero"><div class="row">' + volver + '<div><div class="eyebrow">Carga de datos</div><h1>Jornada de cantera</h1></div></div>' +
     '<div class="row"><label class="f">Fecha<div class="row" style="flex-wrap:nowrap;gap:4px"><a class="btn icon" href="#/cargar/jornada/' + addDias(f, -1) + '">' + ICON.izq + '</a><input type="date" id="edF" value="' + f + '" style="width:170px"><a class="btn icon" href="#/cargar/jornada/' + addDias(f, 1) + '">' + ICON.der + '</a></div></label>' +
     '<button class="btn" id="bCopia" style="align-self:flex-end">' + ICON.copiar + 'Copiar día anterior</button>' + botonInforme('jornada', { fecha: f }, 'Informe') + '<button class="btn pri" id="bGuardar" style="align-self:flex-end">' + ICON.guardar + 'Guardar jornada</button></div></div>' +
-    aviso + '<div id="edErr"></div><div id="edMaqs"></div>' +
+    '<div id="edSync">' + prevSync + '</div>' + aviso + '<div id="edErr"></div><div id="edMaqs"></div>' +
     '<div class="row mt"><button class="btn pri" id="bGuardar2">' + ICON.guardar + 'Guardar jornada</button></div></div>';
   $('#edF').onchange = e => { location.hash = '#/cargar/jornada/' + e.target.value; };
   enlazarInformes(app());
@@ -563,6 +611,7 @@ function validarJornada() {
 }
 
 async function guardarJornada() {
+  if (S.ed.sync === 'cargando' && !(await confirmar('Todavía verificando', 'Todavía no llegó la respuesta del servidor para esta fecha. Si ya había una jornada cargada, se va a reemplazar por la que estás guardando. ¿Guardar igual?', 'Guardar igual'))) return;
   const v = validarJornada();
   const box = $('#edErr');
   if (v.errores.length) {
@@ -587,10 +636,11 @@ async function guardarJornada() {
     avisarInforme(r);
     lsDel('tierra_borrador_' + S.ed.fecha);
     S.ed.sucio = false;
+    guardarJornadaLocal(S.ed.fecha, { tramos: tramos, horometrosPrevios: S.ed.previos });
     if (!r.encolado) {
-      aprenderPatrones([].concat.apply([], S.ed.maqs.map((m, mi) => S.ed.t[mi].map(t => Object.assign({}, t, { maquina: m.nombre })))));
-      toast('Jornada guardada: ' + r.guardados + ' tramo(s)', 'ok');
-      location.hash = '#/dia/' + S.ed.fecha;
+      aprenderPatrones(tramos);
+      toast('Jornada del ' + fCorta(S.ed.fecha) + ' guardada: ' + r.guardados + ' tramo(s)', 'ok', 5000);
+      location.hash = '#/cargar';
     }
   } catch (e) {
     toast(e.message, 'bad', 8000);

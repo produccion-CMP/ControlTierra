@@ -630,3 +630,16 @@ Pestaña nueva en Acopios → «Reparto de la playa». La usan el rol molienda y
 | Servidor | `jornada_` y `rango_` aceptan `partes` (sin `partes` devuelven todo, como antes). |
 
 - Actualizar: `Code.gs`, nueva versión de la implementación, `web/` (caché `tierra-cevil-v44`).
+
+## v32 · Fluidez: pantalla al instante, caché del servidor por área e informes en segundo plano
+
+| Cambio | Detalle |
+|---|---|
+| Jornada de cantera | Se abre al instante con lo último guardado en el equipo (o vacía con los horómetros conocidos) y se verifica con el servidor por detrás. Si el servidor tarda o falla, se puede cargar igual. Al guardar vuelve a Cargar (no abre el día completo). |
+| Caché del servidor | Guardar algo ya no borra todo: solo el área tocada (cantera, viajes, balanza, molienda, gasoil, acopios). El índice de viajes (47.000 filas) se actualiza leyendo solo las filas nuevas. |
+| Precalentado | Disparador cada 10 min (`precalentar`) que mantiene listos el resumen, el índice de viajes y la jornada. Se instala solo con la primera consulta de la versión nueva. |
+| Informes automáticos | Se encolan y se envían 1 minuto después (`procesarColaInformes`): guardar ya no espera el armado y envío del correo. |
+| Borrado de jornada | En bloques (`deleteRows`) en lugar de fila por fila. |
+| Diagnóstico | Cada respuesta informa versión y milisegundos; las consultas de más de 8 s quedan en la hoja `Rendimiento`. Si el servidor no está actualizado, el admin ve un aviso. |
+
+- Actualizar: `Code.gs` (Informes.gs y Acopios.gs sin cambios), **nueva versión de la implementación**, `web/` (caché `tierra-cevil-v45`).

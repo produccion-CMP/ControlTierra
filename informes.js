@@ -5,6 +5,7 @@ function avisarInforme(r) {
   if (!i || i.automatico === false) return;
   if (i.retenido) toast('Se guardó. El informe quedó retenido: ' + i.motivo, 'warn', 9000);
   else if (i.error) toast('Se guardó, pero no se pudo enviar el informe: ' + i.error, 'warn', 8000);
+  else if (i.encolado) toast('Se guardó. El informe se envía en 1 o 2 minutos.', 'info', 5000);
   else if (i.enviados) toast('Informe «' + i.asunto + '» enviado a ' + i.enviados + ' destinatario' + (i.enviados > 1 ? 's' : ''), 'ok', 6000);
   else if (i.motivo) toast('Informe no enviado: ' + i.motivo, 'info', 6000);
 }

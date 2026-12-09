@@ -516,6 +516,8 @@ async function apiFetch(url, accion, datos) {
     const r = await fetch(url, { method: 'POST', body: JSON.stringify({ accion: accion, datos: datos || {}, token: S.ses ? S.ses.token : null }), signal: ctl ? ctl.signal : undefined });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
+    revisarVersionServidor(j.ver);
+    if (j.ms > 5000) console.warn('Lento:', accion, j.ms + ' ms');
     if (!j.ok) {
       if (/Sesión (vencida|requerida)/.test(j.error)) setSesion(null);
       throw Object.assign(new Error(j.error), { servidor: true });
@@ -1114,4 +1116,16 @@ function cicloFuera(c, st) {
   if (c.min > lim) return 'largo';
   if (s && s.propio && c.min < s.limInf) return 'corto';
   return '';
+}
+
+const VERSION_SERVIDOR_ESPERADA = 'v32';
+
+function revisarVersionServidor(v) {
+  if (v === VERSION_SERVIDOR_ESPERADA || S.avisoVersion || !S.ses || rolN(S.ses.rol) !== 'admin') return;
+  S.avisoVersion = true;
+  const d = document.createElement('div');
+  d.className = 'ver-srv';
+  d.innerHTML = ICON.alerta + '<div><b>El servidor no está actualizado.</b> La app espera la versión ' + VERSION_SERVIDOR_ESPERADA + ' del código de Apps Script y el servidor respondió ' + esc(v || 'una versión anterior') + '. Reemplazá Code.gs y publicá una nueva versión de la implementación: sin eso, las pantallas siguen lentas.</div><button class="btn sm">OK</button>';
+  document.body.appendChild(d);
+  d.querySelector('button').onclick = () => d.remove();
 }
